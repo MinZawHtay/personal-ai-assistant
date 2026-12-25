@@ -24,7 +24,7 @@ def create_app():
         SESSION_COOKIE_SECURE=False,
 
         # Request size limit
-        MAX_CONTENT_LENGTH=32 * 1024
+        MAX_CONTENT_LENGTH=64 * 1024
     )
 
     service = ConversationService()
