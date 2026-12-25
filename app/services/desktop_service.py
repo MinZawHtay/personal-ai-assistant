@@ -139,7 +139,16 @@ class DesktopService:
         self._run(["xdotool", "type", "--clearmodifiers", "--delay", "40", "YouTube"])
         time.sleep(0.8)
         self._run(["xdotool", "key", "--clearmodifiers", "Return"])
-        time.sleep(0.5)
+        time.sleep(0.7)
+
+        # Confirm the selected tab is actually YouTube before sending commands.
+        title = self._run(["xdotool", "getactivewindow", "getwindowname"])
+        if (
+            title is None
+            or title.returncode != 0
+            or "youtube" not in title.stdout.lower()
+        ):
+            return "I couldn't find an open YouTube tab in Chrome."
 
         return None
 
