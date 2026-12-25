@@ -10,8 +10,14 @@ if [[ ! -x "${PYTHON_BIN}" ]]; then
     exit 1
 fi
 
-echo "Installing desktop dependencies..."
-"${PYTHON_BIN}" -m pip install -r "${PROJECT_DIR}/requirements-desktop.txt"
+if ! command -v google-chrome >/dev/null 2>&1 \
+   && ! command -v google-chrome-stable >/dev/null 2>&1 \
+   && ! command -v chromium >/dev/null 2>&1 \
+   && ! command -v chromium-browser >/dev/null 2>&1; then
+    echo "Google Chrome or Chromium is required for the desktop window."
+    echo "Install Chrome/Chromium, then run this installer again."
+    exit 1
+fi
 
 APP_DIR="${HOME}/.local/share/applications"
 DESKTOP_FILE="${APP_DIR}/personal-ai-assistant.desktop"
