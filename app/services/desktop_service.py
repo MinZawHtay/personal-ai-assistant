@@ -98,34 +98,42 @@ class DesktopService:
     
     def _activate_youtube_tab(self):
         """
-        Find and activate a YouTube tab using Chrome's tab search.
-        This avoids sending playback commands to an unrelated active tab.
+        Locate a Chrome/Chromium window by its WM_CLASS, then use Chrome's
+        tab search to activate a tab whose title contains YouTube.
         """
-        browsers = ["Google Chrome", "Chromium"]
-        windows = []
+        result = self._run([
+            "xdotool", "search", "--onlyvisible", "--class", "chrome"
+        ])
+        windows = (
+            list(dict.fromkeys(
+                item.strip()
+                for item in result.stdout.splitlines()
+                if item.strip()
+            ))
+            if result and result.returncode == 0
+            else []
+        )
 
-        for browser in browsers:
+        if not windows:
             result = self._run([
-                "xdotool", "search", "--onlyvisible", "--name", browser
+                "xdotool", "search", "--onlyvisible", "--class", "chromium"
             ])
-            if result and result.returncode == 0:
-                windows.extend(
-                    line.strip()
-                    for line in result.stdout.splitlines()
-                    if line.strip()
-                )
+            windows = (
+                list(dict.fromkeys(
+                    item.strip()
+                    for item in result.stdout.splitlines()
+                    if item.strip()
+                ))
+                if result and result.returncode == 0
+                else []
+            )
 
-        windows = list(dict.fromkeys(windows))
         if not windows:
             return "No visible Chrome or Chromium window was found."
 
         active = self._run(["xdotool", "getactivewindow"])
-        window_id = (
-            active.stdout.strip()
-            if active and active.returncode == 0
-            and active.stdout.strip() in windows
-            else windows[0]
-        )
+        active_id = active.stdout.strip() if active and active.returncode == 0 else ""
+        window_id = active_id if active_id in windows else windows[0]
 
         activate = self._run([
             "xdotool", "windowactivate", "--sync", window_id
@@ -133,16 +141,23 @@ class DesktopService:
         if activate is None or activate.returncode != 0:
             return "Unable to activate Chrome."
 
-        # Chrome tab search: Ctrl+Shift+A, search for YouTube, select result.
+        # Chrome's Search Tabs shortcut. Filter for YouTube and select a match.
         self._run(["xdotool", "key", "--clearmodifiers", "ctrl+shift+a"])
-        time.sleep(0.4)
-        self._run(["xdotool", "type", "--clearmodifiers", "--delay", "40", "YouTube"])
-        time.sleep(0.8)
+        time.sleep(0.6)
+        self._run([
+            "xdotool", "type", "--clearmodifiers", "--delay", "60", "YouTube"
+        ])
+        time.sleep(1.0)
         self._run(["xdotool", "key", "--clearmodifiers", "Return"])
-        time.sleep(0.7)
+        time.sleep(0.8)
 
-        # Confirm the selected tab is actually YouTube before sending commands.
-        title = self._run(["xdotool", "getactivewindow", "getwindowname"])
+        # Read the active window ID and its title in separate xdotool calls.
+        active = self._run(["xdotool", "getactivewindow"])
+        if active is None or active.returncode != 0:
+            return "Could not identify the selected Chrome tab."
+
+        active_id = active.stdout.strip()
+        title = self._run(["xdotool", "getwindowname", active_id])
         if (
             title is None
             or title.returncode != 0
@@ -167,13 +182,27 @@ class DesktopService:
         return None
 
     def _youtube_playback_action(self, action):
-        """Control the YouTube tab rather than an unrelated browser tab."""
-        key = "k"  # YouTube's play/pause toggle.
-        error = self._youtube_browser_shortcut(key)
-        if error:
-            return error
+        """Control Chrome's YouTube media session, with a tab-targeted fallback."""
+        result = self._run(["playerctl", "-l"])
+        players = (
+            [
+                item.strip()
+                for item in result.stdout.splitlines()
+                if item.strip()
+                and ("chrome" in item.lower() or "chromium" in item.lower())
+            ]
+            if result and result.returncode == 0
+            else []
+        )
 
-        return None
+        # Prefer the browser's media session; it does not depend on which tab is focused.
+        for player in players:
+            control = self._run(["playerctl", "-p", player, action])
+            if control and control.returncode == 0:
+                return None
+
+        # If MPRIS is unavailable, find the YouTube tab and use YouTube's K shortcut.
+        return self._youtube_browser_shortcut("k")
 
 
     def execute(self, message):
