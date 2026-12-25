@@ -1,7 +1,11 @@
 
+import json
+import os
 import shutil
 import subprocess
 import time
+from urllib.request import urlopen
+from urllib.error import URLError, HTTPError
 
 
 class DesktopService:
@@ -21,8 +25,13 @@ class DesktopService:
             return "Google Chrome was not found."
 
         try:
+            command = [chrome]
+            profile_dir = os.environ.get("PERSONAL_AI_CHROME_PROFILE")
+            if profile_dir:
+                command.append(f"--user-data-dir={profile_dir}")
+            command.extend(["--remote-debugging-port=9222", "--new-tab", url])
             subprocess.Popen(
-                [chrome, "--new-tab", url],
+                command,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
@@ -96,99 +105,61 @@ class DesktopService:
         return players[0]
 
     
-    def _youtube_tab_search_term(self):
-        """Get the title of the currently playing Chrome media session."""
-        result = self._run(["playerctl", "-l"])
-        if not result or result.returncode != 0:
-            return "youtube.com"
-
-        players = [
-            item.strip() for item in result.stdout.splitlines()
-            if item.strip() and ("chrome" in item.lower() or "chromium" in item.lower())
-        ]
-        for player in players:
-            metadata = self._run([
-                "playerctl", "-p", player, "metadata", "--format", "{{title}}"
-            ])
-            if metadata and metadata.returncode == 0 and metadata.stdout.strip():
-                return metadata.stdout.strip()
-        return "youtube.com"
+    def _get_youtube_targets(self):
+        """Return open YouTube page targets from this assistant's Chrome CDP."""
+        try:
+            with urlopen("http://127.0.0.1:9222/json", timeout=2) as response:
+                targets = json.loads(response.read().decode("utf-8"))
+            return [
+                target for target in targets
+                if target.get("type") == "page"
+                and "youtube.com" in target.get("url", "").lower()
+            ]
+        except (URLError, HTTPError, TimeoutError, OSError, ValueError):
+            return []
 
     def _activate_youtube_tab(self):
-        """
-        Find the tab by the actual playing video's title, not the word
-        'YouTube' (YouTube tab titles usually contain the song/video title).
-        """
-        result = self._run([
-            "xdotool", "search", "--onlyvisible", "--class", "chrome"
-        ])
-        windows = (
-            list(dict.fromkeys(
-                item.strip()
-                for item in result.stdout.splitlines()
-                if item.strip()
-            ))
-            if result and result.returncode == 0
-            else []
-        )
-
-        if not windows:
-            result = self._run([
-                "xdotool", "search", "--onlyvisible", "--class", "chromium"
-            ])
-            windows = (
-                list(dict.fromkeys(
-                    item.strip()
-                    for item in result.stdout.splitlines()
-                    if item.strip()
-                ))
-                if result and result.returncode == 0
-                else []
-            )
-
-        if not windows:
-            return "No visible Chrome or Chromium window was found."
-
-        active = self._run(["xdotool", "getactivewindow"])
-        active_id = active.stdout.strip() if active and active.returncode == 0 else ""
-        window_id = active_id if active_id in windows else windows[0]
-
-        activate = self._run([
-            "xdotool", "windowactivate", "--sync", window_id
-        ])
-        if activate is None or activate.returncode != 0:
-            return "Unable to activate Chrome."
-
-        search_term = self._youtube_tab_search_term()
-        self._run(["xdotool", "key", "--clearmodifiers", "ctrl+shift+a"])
-        time.sleep(0.7)
-        self._run([
-            "xdotool", "key", "--clearmodifiers", "ctrl+a"
-        ])
-        self._run([
-            "xdotool", "type", "--clearmodifiers", "--delay", "35", search_term
-        ])
-        time.sleep(1.0)
-        self._run(["xdotool", "key", "--clearmodifiers", "Return"])
-        time.sleep(0.9)
-
-        active = self._run(["xdotool", "getactivewindow"])
-        if active is None or active.returncode != 0:
-            return "Could not identify the selected Chrome tab."
-
-        active_id = active.stdout.strip()
-        title = self._run(["xdotool", "getwindowname", active_id])
-        if title is None or title.returncode != 0:
-            return "Could not read the selected Chrome tab title."
-
-        selected_title = title.stdout.strip().lower()
-        if search_term.lower() not in selected_title and "youtube" not in selected_title:
+        """Activate an actual YouTube tab by URL through Chrome DevTools Protocol."""
+        targets = self._get_youtube_targets()
+        if not targets:
             return (
-                "I found the Chrome window, but couldn't select the YouTube tab. "
-                f"Expected a tab matching: {search_term}"
+                "I couldn't find an open YouTube tab in the assistant's Chrome "
+                "session. Open the video from this assistant, then try again."
             )
-
+        target = next(
+            (item for item in targets if "/watch" in item.get("url", "")),
+            targets[0],
+        )
+        target_id = target.get("id")
+        if not target_id:
+            return "Found a YouTube tab, but Chrome did not provide its tab ID."
+        try:
+            with urlopen(
+                f"http://127.0.0.1:9222/json/activate/{target_id}", timeout=2
+            ):
+                pass
+        except (URLError, HTTPError, TimeoutError, OSError):
+            return "Found the YouTube tab, but couldn't activate it."
+        self._active_youtube_target_id = target_id
         return None
+
+    def _close_youtube_tab(self):
+        """Close only a YouTube tab identified through CDP."""
+        targets = self._get_youtube_targets()
+        if not targets:
+            return "I couldn't find an open YouTube tab in the assistant's Chrome session."
+        target = next(
+            (item for item in targets if "/watch" in item.get("url", "")),
+            targets[0],
+        )
+        try:
+            with urlopen(
+                f"http://127.0.0.1:9222/json/close/{target['id']}", timeout=2
+            ):
+                pass
+            return "Closed the YouTube tab."
+        except (KeyError, URLError, HTTPError, TimeoutError, OSError):
+            return "Found the YouTube tab, but couldn't close it."
 
     def _youtube_browser_shortcut(self, key):
         """Activate a YouTube tab first, then send its playback shortcut."""
@@ -291,10 +262,7 @@ class DesktopService:
             error = self._activate_youtube_tab()
             if error:
                 return error
-            result = self._run(["xdotool", "key", "--clearmodifiers", "ctrl+w"])
-            if result is None or result.returncode != 0:
-                return "Unable to close the YouTube tab."
-            return "Closed the YouTube tab."
+            return self._close_youtube_tab()
 
         if action in ("play", "pause"):
             error = self._youtube_playback_action(action)
