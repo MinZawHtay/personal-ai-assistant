@@ -47,9 +47,12 @@ class DesktopService:
     def is_media_control_request(message):
         commands = {
             "play", "resume", "play music", "play again",
-            "pause", "pause music", "stop",
+            "play video", "play youtube", "resume video",
+            "pause", "pause music", "pause video", "pause youtube", "stop",
             "next", "next song", "next track", "next video",
-            "close tab", "close youtube tab", "close video tab",
+            "next youtube video",
+            "close tab", "close current tab", "close youtube tab",
+            "close video tab", "close youtube",
             "previous", "previous song", "previous track",
             "prev",
             "volume up", "increase volume",
@@ -168,19 +171,27 @@ class DesktopService:
             "resume": "play",
             "play music": "play",
             "play again": "play",
+            "play video": "play",
+            "play youtube": "play",
+            "resume video": "play",
 
             "pause": "pause",
             "pause music": "pause",
+            "pause video": "pause",
+            "pause youtube": "pause",
             "stop": "pause",
 
             "next": "next",
             "next song": "next",
             "next track": "next",
             "next video": "next",
+            "next youtube video": "next",
 
             "close tab": "close_tab",
+            "close current tab": "close_tab",
             "close youtube tab": "close_tab",
             "close video tab": "close_tab",
+            "close youtube": "close_tab",
 
             "previous": "previous",
             "previous song": "previous",
