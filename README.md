@@ -14,7 +14,7 @@ A private personal AI workspace built with Flask and Groq. Run it in your browse
 - **Conversation controls** — start a fresh conversation.
 - **Service health endpoint** — check which optional integrations are configured and available.
 - **Responsive dark interface** — a focused workspace for everyday use.
-- **Ubuntu desktop launcher** — open the existing app in its own native window using PyWebView and Qt.
+- **Ubuntu desktop launcher** — open the existing app in a dedicated Chrome/Chromium app window.
 
 ## Tech Stack
 
@@ -24,7 +24,7 @@ A private personal AI workspace built with Flask and Groq. Run it in your browse
 - YouTube Data API v3
 - HTML, CSS, and JavaScript
 - Ubuntu desktop utilities: `playerctl`, `pactl`, and `xdotool`
-- Optional desktop shell: PyWebView with its Qt backend
+- Optional desktop shell: installed Google Chrome or Chromium in app mode
 
 ## Project Structure
 
@@ -131,18 +131,14 @@ Then open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
 
 ## Run as an Ubuntu Desktop App
 
-The desktop launcher opens the same Flask application in a separate native window. It does not change or replace the browser version.
+The desktop launcher starts the same Flask application and opens it in a dedicated Chrome/Chromium app window. This uses the same browser engine as your normal website, so the existing YouTube results list, video player, CSS, and JavaScript are retained. It does not replace the regular browser version.
 
-1. Make sure your virtual environment is activated and the project `.env` file is configured.
-2. Install the desktop dependencies:
-
-   ```bash
-   pip install -r requirements-desktop.txt
-   ```
-
+1. Install Google Chrome or Chromium.
+2. Make sure your project `.env` file is configured and the normal Python dependencies are installed.
 3. Launch the desktop window:
 
    ```bash
+   source venv/bin/activate
    python desktop.py
    ```
 
@@ -152,7 +148,7 @@ To add **Personal AI Assistant** to the Ubuntu applications menu:
 bash scripts/install_desktop.sh
 ```
 
-Then search for **Personal AI Assistant** in the applications menu. The installer uses the existing `venv/` environment and project folder, so keep both in place. On Linux, `pywebview[qt]` installs the Qt dependencies for the desktop window.
+Then search for **Personal AI Assistant** in the applications menu. The installer uses the existing `venv/` environment and project folder, so keep both in place. The launcher creates a separate temporary Chrome profile for the desktop window and shuts down its local Flask server when the window closes.
 
 ## API Endpoints
 
