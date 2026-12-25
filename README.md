@@ -152,7 +152,7 @@ To add **Personal AI Assistant** to the Ubuntu applications menu:
 bash scripts/install_desktop.sh
 ```
 
-Then search for **Personal AI Assistant** in the applications menu. The installer uses the existing `venv/` environment and project folder, so keep both in place. On Linux, the desktop window uses the Qt backend provided by PySide6.
+Then search for **Personal AI Assistant** in the applications menu. The installer uses the existing `venv/` environment and project folder, so keep both in place. On Linux, `pywebview[qt]` installs the Qt dependencies for the desktop window.
 
 ## API Endpoints
 
