@@ -1,6 +1,7 @@
 
 import shutil
 import subprocess
+import time
 
 
 class DesktopService:
@@ -95,8 +96,11 @@ class DesktopService:
         return players[0]
 
     
-    def _youtube_browser_shortcut(self, key):
-        """Send a keyboard shortcut to a visible Chrome/Chromium window."""
+    def _activate_youtube_tab(self):
+        """
+        Find and activate a YouTube tab using Chrome's tab search.
+        This avoids sending playback commands to an unrelated active tab.
+        """
         browsers = ["Google Chrome", "Chromium"]
         windows = []
 
@@ -113,9 +117,8 @@ class DesktopService:
 
         windows = list(dict.fromkeys(windows))
         if not windows:
-            return "Google Chrome or Chromium window was not found."
+            return "No visible Chrome or Chromium window was found."
 
-        # Prefer the currently focused browser window when possible.
         active = self._run(["xdotool", "getactivewindow"])
         window_id = (
             active.stdout.strip()
@@ -128,38 +131,40 @@ class DesktopService:
             "xdotool", "windowactivate", "--sync", window_id
         ])
         if activate is None or activate.returncode != 0:
-            return "Unable to activate browser window."
+            return "Unable to activate Chrome."
+
+        # Chrome tab search: Ctrl+Shift+A, search for YouTube, select result.
+        self._run(["xdotool", "key", "--clearmodifiers", "ctrl+shift+a"])
+        time.sleep(0.4)
+        self._run(["xdotool", "type", "--clearmodifiers", "--delay", "40", "YouTube"])
+        time.sleep(0.8)
+        self._run(["xdotool", "key", "--clearmodifiers", "Return"])
+        time.sleep(0.5)
+
+        return None
+
+    def _youtube_browser_shortcut(self, key):
+        """Activate a YouTube tab first, then send its playback shortcut."""
+        error = self._activate_youtube_tab()
+        if error:
+            return error
 
         shortcut = self._run([
             "xdotool", "key", "--clearmodifiers", key
         ])
         if shortcut is None or shortcut.returncode != 0:
-            return "Unable to send keyboard shortcut."
+            return "Unable to send the YouTube keyboard shortcut."
 
         return None
 
     def _youtube_playback_action(self, action):
-        """
-        Control Chrome's YouTube media session through playerctl when
-        available; otherwise use YouTube's keyboard shortcut.
-        """
-        result = self._run(["playerctl", "-l"])
-        players = []
-        if result and result.returncode == 0:
-            players = [
-                item.strip()
-                for item in result.stdout.splitlines()
-                if item.strip()
-                and any(name in item.lower() for name in ("chrome", "chromium"))
-            ]
+        """Control the YouTube tab rather than an unrelated browser tab."""
+        key = "k"  # YouTube's play/pause toggle.
+        error = self._youtube_browser_shortcut(key)
+        if error:
+            return error
 
-        for player in players:
-            control = self._run(["playerctl", "-p", player, action])
-            if control and control.returncode == 0:
-                return None
-
-        # YouTube's K key toggles play/pause in the active video player.
-        return self._youtube_browser_shortcut("k")
+        return None
 
 
     def execute(self, message):
@@ -222,10 +227,13 @@ class DesktopService:
         # ======================================
 
         if action == "close_tab":
-            error = self._youtube_browser_shortcut("ctrl+w")
+            error = self._activate_youtube_tab()
             if error:
                 return error
-            return "Closed the current Chrome tab."
+            result = self._run(["xdotool", "key", "--clearmodifiers", "ctrl+w"])
+            if result is None or result.returncode != 0:
+                return "Unable to close the YouTube tab."
+            return "Closed the YouTube tab."
 
         if action in ("play", "pause"):
             error = self._youtube_playback_action(action)
