@@ -1,4 +1,5 @@
 
+import re
 import shutil
 
 from flask import Blueprint, jsonify, request, session
@@ -104,6 +105,29 @@ def chat():
                     ),
                     "query": query,
                     "videos": [],
+                })
+
+            # "Play ..." opens the first matching video directly in Chrome.
+            # "Search YouTube for ..." continues to show the results list.
+            is_play_request = bool(re.match(
+                r"^\\s*(?:please\\s+)?(?:play|watch)\\s+.+$",
+                message,
+                flags=re.IGNORECASE
+            ))
+
+            if is_play_request:
+                video_url = videos[0].get("youtube_url")
+                error = DesktopService.open_in_chrome(video_url)
+
+                if error:
+                    return jsonify({
+                        "type": "chat",
+                        "response": error,
+                    }), 500
+
+                return jsonify({
+                    "type": "chat",
+                    "response": f"Playing on YouTube in Chrome: {videos[0].get('title', query)}",
                 })
 
             return jsonify({
