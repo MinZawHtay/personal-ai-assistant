@@ -4,7 +4,7 @@ A private, browser-based personal AI workspace built with Flask and Groq. It bri
 
 ## Preview
 
-<!-- Add the application screenshot at screenshots/personal-ai-assistant.webp to display it here. -->
+![Personal AI Assistant interface](screenshots/personal-ai-assistant.webp)
 
 ## Features
 
