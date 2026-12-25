@@ -110,7 +110,7 @@ def chat():
             # "Play ..." opens the first matching video directly in Chrome.
             # "Search YouTube for ..." continues to show the results list.
             is_play_request = bool(re.match(
-                r"^\\s*(?:please\\s+)?(?:play|watch)\\s+.+$",
+                r"^\s*(?:please\s+)?(?:play|watch)\s+.+$",
                 message,
                 flags=re.IGNORECASE
             ))
