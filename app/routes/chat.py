@@ -1,5 +1,4 @@
 
-import re
 import shutil
 
 from flask import Blueprint, jsonify, request, session
@@ -109,11 +108,13 @@ def chat():
 
             # "Play ..." opens the first matching video directly in Chrome.
             # "Search YouTube for ..." continues to show the results list.
-            is_play_request = bool(re.match(
-                r"^\s*(?:please\s+)?(?:play|watch)\s+.+$",
-                message,
-                flags=re.IGNORECASE
-            ))
+            play_text = message.lower().strip()
+            is_play_request = (
+                play_text.startswith("play ")
+                or play_text.startswith("please play ")
+                or play_text.startswith("watch ")
+                or play_text.startswith("please watch ")
+            )
 
             if is_play_request:
                 video_url = videos[0].get("youtube_url")
