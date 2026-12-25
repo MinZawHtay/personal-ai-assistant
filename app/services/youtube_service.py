@@ -30,12 +30,11 @@ class YouTubeService:
         text = message.lower().strip()
 
         patterns = [
-            r"\bplay\b.+",
-            r"\bwatch\b.+",
+            r"^\s*(?:please\s+)?(?:play|watch)\s+.+$",
             r"\bfind\b.+\bvideos?\b",
-            r"\bsearch\b.+\b(youtube|videos?)\b",
-            r"\byoutube\b",
-            r"\bshow\b.+\bvideos?\b",
+            r"\bsearch\b.+\b(?:youtube|videos?)\b",
+            r"\b(?:show|find)\b.+\b(?:youtube|videos?)\b",
+            r"\byoutube\b.*\b(?:search|videos?|tutorials?)\b",
         ]
 
         return any(re.search(pattern, text) for pattern in patterns)
