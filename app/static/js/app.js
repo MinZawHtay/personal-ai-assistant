@@ -235,7 +235,7 @@ function appendMessage(role, content) {
 
     const messageElement = document.createElement("div");
 
-    messageElement.className = `message ${role}-message`;
+    messageElement.className = `message ${role}`;
 
     const contentElement = document.createElement("div");
 
@@ -267,7 +267,7 @@ function appendMessage(role, content) {
 function renderYouTubeResults(data) {
     const wrapper = document.createElement("div");
 
-    wrapper.className = "message assistant-message";
+    wrapper.className = "message assistant";
 
     const content = document.createElement("div");
 
@@ -602,7 +602,7 @@ function setLoading(loading) {
         const indicator = document.createElement("div");
 
         indicator.id = "typing-indicator";
-        indicator.className = "message assistant-message";
+        indicator.className = "message assistant";
 
         indicator.innerHTML = `
             <div class="message-content typing-indicator">
@@ -625,39 +625,48 @@ function setLoading(loading) {
 // NEW CHAT
 // ==========================================
 
-function startNewChat() {
-    if (!messages) return;
+async function startNewChat() {
+    if (!messages || isSending) return;
 
-    messages.innerHTML = "";
+    if (newChatButton) newChatButton.disabled = true;
 
-    // The current Flask backend stores history in the session.
-    // This only clears the frontend until a backend reset route
-    // is implemented.
+    try {
+        const response = await fetch("/api/chat/new", {
+            method: "POST",
+            credentials: "same-origin"
+        });
+        const data = await response.json();
 
-    const welcome = document.createElement("div");
+        if (!response.ok) {
+            throw new Error(data.error || "Unable to start a new chat.");
+        }
 
-    welcome.className = "welcome-message";
+        messages.innerHTML = "";
 
-    const heading = document.createElement("h2");
+        const welcome = document.createElement("div");
+        welcome.className = "welcome";
 
-    heading.textContent = "How can I help you today?";
+        const heading = document.createElement("h2");
+        heading.textContent = "How can I help you today?";
 
-    const description = document.createElement("p");
+        const description = document.createElement("p");
+        description.textContent =
+            "Ask me anything or tell me what you want to do.";
 
-    description.textContent =
-        "Ask me anything or tell me what you want to do.";
+        welcome.append(heading, description);
+        messages.appendChild(welcome);
 
-    welcome.appendChild(heading);
-    welcome.appendChild(description);
-
-    messages.appendChild(welcome);
-
-    if (input) {
-        input.value = "";
-        input.focus();
+        if (input) {
+            input.value = "";
+            input.focus();
+        }
+        autoResizeInput();
+    } catch (error) {
+        console.error("New chat error:", error);
+        showToast(error.message || "Unable to start a new chat.");
+    } finally {
+        if (newChatButton) newChatButton.disabled = false;
     }
-
-    autoResizeInput();
 }
 
 // ==========================================
