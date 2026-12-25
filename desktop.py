@@ -1,12 +1,17 @@
-"""Launch Personal AI Assistant in a native desktop window.
+"""Launch Personal AI Assistant in a dedicated desktop-style Chrome window.
 
-The Flask app remains the single source of truth for the web and desktop
-interfaces. The server listens only on loopback and uses an ephemeral port.
+Using the installed Chrome/Chromium engine keeps the desktop experience aligned
+with the normal website, including the existing YouTube search list and player.
 """
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+import tempfile
 import threading
 import time
+from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -15,8 +20,40 @@ from werkzeug.serving import make_server
 from app import create_app
 
 
-def wait_for_server(url: str, timeout: float = 10.0) -> None:
-    """Wait until Flask responds before asking the webview to navigate."""
+BROWSER_CANDIDATES = (
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+)
+
+
+def find_browser() -> str:
+    """Find Chrome/Chromium, or honor an explicit browser executable."""
+    configured = os.environ.get("PERSONAL_AI_BROWSER")
+    if configured:
+        browser = shutil.which(configured) or (
+            configured if Path(configured).is_file() else None
+        )
+        if browser:
+            return str(browser)
+        raise RuntimeError(
+            f"PERSONAL_AI_BROWSER was set but not found: {configured}"
+        )
+
+    for candidate in BROWSER_CANDIDATES:
+        browser = shutil.which(candidate)
+        if browser:
+            return browser
+
+    raise RuntimeError(
+        "Google Chrome or Chromium was not found. Install Chrome/Chromium, "
+        "or set PERSONAL_AI_BROWSER to its executable path."
+    )
+
+
+def wait_for_server(url: str, timeout: float = 15.0) -> None:
+    """Wait until Flask is responding before launching the desktop window."""
     deadline = time.monotonic() + timeout
     last_error: Exception | None = None
 
@@ -30,8 +67,7 @@ def wait_for_server(url: str, timeout: float = 10.0) -> None:
                 )
         except (URLError, TimeoutError, OSError) as error:
             last_error = error
-
-        time.sleep(0.15)
+        time.sleep(0.2)
 
     raise RuntimeError(
         f"Local Flask server did not become ready at {url}: {last_error}"
@@ -39,18 +75,12 @@ def wait_for_server(url: str, timeout: float = 10.0) -> None:
 
 
 def main() -> None:
-    try:
-        import webview
-    except ImportError as exc:
-        raise SystemExit(
-            "Desktop dependencies are missing. Run: "
-            "pip install -r requirements-desktop.txt"
-        ) from exc
-
+    browser = find_browser()
     app = create_app()
+
+    # Bind only to localhost and let the OS choose an available port.
     server = make_server("127.0.0.1", 0, app, threaded=True)
-    port = server.server_port
-    base_url = f"http://127.0.0.1:{port}"
+    url = f"http://127.0.0.1:{server.server_port}"
 
     server_thread = threading.Thread(
         target=server.serve_forever,
@@ -59,27 +89,41 @@ def main() -> None:
     )
     server_thread.start()
 
+    profile_dir = tempfile.mkdtemp(prefix="personal-ai-desktop-")
+    browser_process = None
+
     try:
-        # Do not open the native browser until Flask is actually responding.
-        wait_for_server(f"{base_url}/api/health")
-        print(f"Personal AI Assistant server ready: {base_url}", flush=True)
-        print("If the window is still blank, inspect the WebView devtools.", flush=True)
+        wait_for_server(f"{url}/api/health")
+        print(f"Personal AI Assistant is ready at {url}", flush=True)
+        print(f"Launching desktop window with: {browser}", flush=True)
 
-        webview.create_window(
-            title="Personal AI Assistant",
-            url=base_url,
-            width=1440,
-            height=900,
-            min_size=(900, 600),
-            background_color="#0b0a12",
-        )
+        command = [
+            browser,
+            f"--app={url}",
+            f"--user-data-dir={profile_dir}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-session-crashed-bubble",
+        ]
 
-        # Debug mode exposes WebView developer tools for diagnosing load errors.
-        webview.start(gui="qt", debug=True)
+        browser_process = subprocess.Popen(command)
+        return_code = browser_process.wait()
+        if return_code:
+            raise RuntimeError(
+                f"Desktop browser exited with status {return_code}."
+            )
     finally:
+        if browser_process and browser_process.poll() is None:
+            browser_process.terminate()
+            try:
+                browser_process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                browser_process.kill()
+
         server.shutdown()
         server.server_close()
         server_thread.join(timeout=3)
+        shutil.rmtree(profile_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":
