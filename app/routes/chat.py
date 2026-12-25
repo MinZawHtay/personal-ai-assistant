@@ -1,5 +1,9 @@
 
+import shutil
+
 from flask import Blueprint, jsonify, request, session
+
+from app.config import Config
 
 from app.services.youtube_service import YouTubeService
 from app.services.desktop_service import DesktopService
@@ -168,7 +172,10 @@ def health():
         "status": "online",
         "services": {
             "groq": conversation_service is not None,
-            "youtube": True,
-            "desktop_agent": True,
+            "youtube": bool(Config.YOUTUBE_API_KEY),
+            "desktop_agent": all(
+                shutil.which(command)
+                for command in ("playerctl", "pactl", "xdotool")
+            ),
         }
     })
