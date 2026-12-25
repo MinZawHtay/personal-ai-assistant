@@ -1,0 +1,4 @@
+-r requirements.txt
+
+# Native desktop window (Qt backend)
+pywebview[qt]>=5.4,<7
