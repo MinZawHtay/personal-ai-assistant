@@ -46,9 +46,10 @@ class DesktopService:
     @staticmethod
     def is_media_control_request(message):
         commands = {
-            "play", "resume", "play music",
+            "play", "resume", "play music", "play again",
             "pause", "pause music", "stop",
-            "next", "next song", "next track",
+            "next", "next song", "next track", "next video",
+            "close tab", "close youtube tab", "close video tab",
             "previous", "previous song", "previous track",
             "prev",
             "volume up", "increase volume",
@@ -92,26 +93,14 @@ class DesktopService:
 
     
     def _youtube_browser_shortcut(self, key):
-        """
-        Control the visible Google Chrome / Chromium window.
-        """
-
-        browsers = [
-            "Google Chrome",
-            "Chromium"
-        ]
-
+        """Send a keyboard shortcut to a visible Chrome/Chromium window."""
+        browsers = ["Google Chrome", "Chromium"]
         windows = []
 
         for browser in browsers:
             result = self._run([
-                "xdotool",
-                "search",
-                "--onlyvisible",
-                "--name",
-                browser
+                "xdotool", "search", "--onlyvisible", "--name", browser
             ])
-
             if result and result.returncode == 0:
                 windows.extend(
                     line.strip()
@@ -119,35 +108,55 @@ class DesktopService:
                     if line.strip()
                 )
 
-        # Remove duplicate window IDs.
         windows = list(dict.fromkeys(windows))
-
         if not windows:
             return "Google Chrome or Chromium window was not found."
 
-        window_id = windows[0]
+        # Prefer the currently focused browser window when possible.
+        active = self._run(["xdotool", "getactivewindow"])
+        window_id = (
+            active.stdout.strip()
+            if active and active.returncode == 0
+            and active.stdout.strip() in windows
+            else windows[0]
+        )
 
         activate = self._run([
-            "xdotool",
-            "windowactivate",
-            "--sync",
-            window_id
+            "xdotool", "windowactivate", "--sync", window_id
         ])
-
         if activate is None or activate.returncode != 0:
             return "Unable to activate browser window."
 
         shortcut = self._run([
-            "xdotool",
-            "key",
-            "--clearmodifiers",
-            key
+            "xdotool", "key", "--clearmodifiers", key
         ])
-
         if shortcut is None or shortcut.returncode != 0:
             return "Unable to send keyboard shortcut."
 
         return None
+
+    def _youtube_playback_action(self, action):
+        """
+        Control Chrome's YouTube media session through playerctl when
+        available; otherwise use YouTube's keyboard shortcut.
+        """
+        result = self._run(["playerctl", "-l"])
+        players = []
+        if result and result.returncode == 0:
+            players = [
+                item.strip()
+                for item in result.stdout.splitlines()
+                if item.strip()
+                and any(name in item.lower() for name in ("chrome", "chromium"))
+            ]
+
+        for player in players:
+            control = self._run(["playerctl", "-p", player, action])
+            if control and control.returncode == 0:
+                return None
+
+        # YouTube's K key toggles play/pause in the active video player.
+        return self._youtube_browser_shortcut("k")
 
 
     def execute(self, message):
@@ -158,6 +167,7 @@ class DesktopService:
             "play": "play",
             "resume": "play",
             "play music": "play",
+            "play again": "play",
 
             "pause": "pause",
             "pause music": "pause",
@@ -166,6 +176,11 @@ class DesktopService:
             "next": "next",
             "next song": "next",
             "next track": "next",
+            "next video": "next",
+
+            "close tab": "close_tab",
+            "close youtube tab": "close_tab",
+            "close video tab": "close_tab",
 
             "previous": "previous",
             "previous song": "previous",
@@ -190,6 +205,26 @@ class DesktopService:
 
         if not action:
             return "Unknown media command."
+
+        # ======================================
+        # YOUTUBE TAB CONTROL
+        # ======================================
+
+        if action == "close_tab":
+            error = self._youtube_browser_shortcut("ctrl+w")
+            if error:
+                return error
+            return "Closed the current Chrome tab."
+
+        if action in ("play", "pause"):
+            error = self._youtube_playback_action(action)
+            if error:
+                return error
+            return (
+                "YouTube playback resumed."
+                if action == "play"
+                else "YouTube video paused."
+            )
 
         # ======================================
         # YOUTUBE NEXT / PREVIOUS
