@@ -266,52 +266,44 @@ function appendMessage(role, content) {
 
 function renderYouTubeResults(data) {
     const wrapper = document.createElement("div");
-
     wrapper.className = "message assistant";
 
     const content = document.createElement("div");
-
     content.className = "message-content";
 
-    const heading = document.createElement("p");
+    const heading = document.createElement("div");
+    heading.className = "youtube-results-heading";
 
-    heading.textContent =
-        data.response || `YouTube results for: ${data.query || ""}`;
+    const title = document.createElement("h3");
+    title.textContent = "YouTube results";
 
+    const description = document.createElement("p");
+    description.textContent =
+        data.response || `Search results for: ${data.query || ""}`;
+
+    heading.append(title, description);
     content.appendChild(heading);
 
-    const videos = Array.isArray(data.videos)
-        ? data.videos
-        : [];
+    const videos = Array.isArray(data.videos) ? data.videos : [];
 
     if (videos.length === 0) {
         const empty = document.createElement("p");
-
+        empty.className = "youtube-empty";
         empty.textContent = "No videos found. Try another search.";
-
         content.appendChild(empty);
+    } else {
+        const videoList = document.createElement("div");
+        videoList.className = "youtube-video-list";
 
-        wrapper.appendChild(content);
-        messages.appendChild(wrapper);
+        videos.forEach((video) => {
+            videoList.appendChild(createYouTubeCard(video));
+        });
 
-        scrollToBottom();
-        return;
+        content.appendChild(videoList);
     }
-
-    const videoGrid = document.createElement("div");
-
-    videoGrid.className = "youtube-results";
-
-    videos.forEach((video) => {
-        const card = createYouTubeCard(video);
-        videoGrid.appendChild(card);
-    });
-
-    content.appendChild(videoGrid);
 
     wrapper.appendChild(content);
     messages.appendChild(wrapper);
-
     scrollToBottom();
 }
 
@@ -320,148 +312,83 @@ function renderYouTubeResults(data) {
 // ==========================================
 
 function createYouTubeCard(video) {
-    const card = document.createElement("div");
-
+    const card = document.createElement("article");
     card.className = "youtube-card";
 
     const videoId = String(video.video_id || "").trim();
-
     const title = video.title || "Untitled video";
-
     const channel = video.channel || "Unknown channel";
-
     const description = video.description || "";
 
-    const youtubeURL = getSafeYouTubeURL(
-        video.youtube_url,
-        videoId
-    );
+    const youtubeURL = getSafeYouTubeURL(video.youtube_url, videoId);
+    const thumbnailURL = getSafeThumbnailURL(video.thumbnail, videoId);
 
-    const thumbnailURL = getSafeThumbnailURL(
-        video.thumbnail,
-        videoId
-    );
-
-    // Thumbnail
+    // Thumbnail opens the original YouTube watch page in a new tab.
     const thumbnailContainer = document.createElement("div");
+    thumbnailContainer.className = "youtube-player-container";
 
-    thumbnailContainer.className = "youtube-thumbnail-container";
+    const thumbnailLink = document.createElement("a");
+    thumbnailLink.className = "youtube-thumbnail";
+    thumbnailLink.href = youtubeURL;
+    thumbnailLink.target = "_blank";
+    thumbnailLink.rel = "noopener noreferrer";
+    thumbnailLink.setAttribute("aria-label", `Watch ${title} on YouTube`);
 
     const thumbnail = document.createElement("img");
-
-    thumbnail.className = "youtube-thumbnail";
     thumbnail.src = thumbnailURL;
     thumbnail.alt = title;
     thumbnail.loading = "lazy";
-
     thumbnail.onerror = () => {
+        thumbnail.onerror = null;
         thumbnail.src =
             "https://placehold.co/640x360/181818/ffffff?text=YouTube+Video";
     };
 
-    thumbnailContainer.appendChild(thumbnail);
+    const playIcon = document.createElement("span");
+    playIcon.className = "youtube-play-icon";
+    playIcon.textContent = "▶";
+    playIcon.setAttribute("aria-hidden", "true");
 
-    // Video information
-    const information = document.createElement("div");
+    thumbnailLink.append(thumbnail, playIcon);
+    thumbnailContainer.appendChild(thumbnailLink);
 
-    information.className = "youtube-information";
+    // Video title and channel information.
+    const details = document.createElement("div");
+    details.className = "youtube-video-details";
 
-    const titleElement = document.createElement("h3");
-
-    titleElement.className = "youtube-title";
-    titleElement.textContent = title;
+    const titleLink = document.createElement("a");
+    titleLink.className = "youtube-video-title";
+    titleLink.href = youtubeURL;
+    titleLink.target = "_blank";
+    titleLink.rel = "noopener noreferrer";
+    titleLink.textContent = title;
 
     const channelElement = document.createElement("p");
-
-    channelElement.className = "youtube-channel";
+    channelElement.className = "youtube-video-channel";
     channelElement.textContent = channel;
 
-    const descriptionElement = document.createElement("p");
-
-    descriptionElement.className = "youtube-description";
-    descriptionElement.textContent = description;
-
-    information.appendChild(titleElement);
-    information.appendChild(channelElement);
+    details.append(titleLink, channelElement);
 
     if (description) {
-        information.appendChild(descriptionElement);
+        const descriptionElement = document.createElement("p");
+        descriptionElement.className = "youtube-description";
+        descriptionElement.textContent = description;
+        details.appendChild(descriptionElement);
     }
 
-    // Player container
-    const playerContainer = document.createElement("div");
+    const actions = document.createElement("div");
+    actions.className = "youtube-video-actions";
 
-    playerContainer.className = "youtube-player-container";
+    const watchLink = document.createElement("a");
+    watchLink.href = youtubeURL;
+    watchLink.target = "_blank";
+    watchLink.rel = "noopener noreferrer";
+    watchLink.textContent = "Watch on YouTube ↗";
 
-    playerContainer.hidden = true;
+    actions.appendChild(watchLink);
+    details.appendChild(actions);
 
-    // Play button
-    const playButton = document.createElement("button");
-
-    playButton.type = "button";
-    playButton.className = "youtube-play-button";
-    playButton.textContent = "▶ Play Video";
-
-    playButton.addEventListener("click", () => {
-        if (!videoId) {
-            window.open(
-                youtubeURL,
-                "_blank",
-                "noopener,noreferrer"
-            );
-            return;
-        }
-
-        // Build a standard YouTube embed URL.
-        const embedURL = new URL(
-            `https://www.youtube.com/embed/${encodeURIComponent(videoId)}`
-        );
-
-        embedURL.searchParams.set("autoplay", "1");
-        embedURL.searchParams.set("rel", "0");
-        embedURL.searchParams.set("playsinline", "1");
-
-        const iframe = document.createElement("iframe");
-
-        iframe.className = "youtube-iframe";
-        iframe.src = embedURL.toString();
-
-        iframe.title = title;
-
-        iframe.allow =
-            "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
-
-        iframe.allowFullscreen = true;
-
-        iframe.referrerPolicy = "strict-origin-when-cross-origin";
-
-        playerContainer.replaceChildren(iframe);
-
-        playerContainer.hidden = false;
-
-        playButton.hidden = true;
-
-        scrollToBottom();
-    });
-
-    // Always provide direct YouTube fallback.
-    const fallbackLink = document.createElement("a");
-
-    fallbackLink.className = "youtube-fallback-link";
-
-    fallbackLink.href = youtubeURL;
-    fallbackLink.target = "_blank";
-    fallbackLink.rel = "noopener noreferrer";
-
-    fallbackLink.textContent = "Watch on YouTube ↗";
-
-    // Build card
-    card.appendChild(thumbnailContainer);
-    card.appendChild(information);
-    card.appendChild(playButton);
-    card.appendChild(playerContainer);
-    card.appendChild(fallbackLink);
-
+    card.append(thumbnailContainer, details);
     return card;
 }
 
