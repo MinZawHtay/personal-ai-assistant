@@ -1,6 +1,6 @@
 # Personal AI Assistant
 
-A private, browser-based personal AI workspace built with Flask and Groq. It brings AI chat, YouTube video discovery, and desktop media controls into one clean interface.
+A private personal AI workspace built with Flask and Groq. Run it in your browser or launch it in a native Ubuntu desktop window with the same interface and backend.
 
 ## Preview
 
@@ -14,6 +14,7 @@ A private, browser-based personal AI workspace built with Flask and Groq. It bri
 - **Conversation controls** — start a fresh conversation.
 - **Service health endpoint** — check which optional integrations are configured and available.
 - **Responsive dark interface** — a focused workspace for everyday use.
+- **Ubuntu desktop launcher** — open the existing app in its own native window using PyWebView and Qt.
 
 ## Tech Stack
 
@@ -23,6 +24,7 @@ A private, browser-based personal AI workspace built with Flask and Groq. It bri
 - YouTube Data API v3
 - HTML, CSS, and JavaScript
 - Ubuntu desktop utilities: `playerctl`, `pactl`, and `xdotool`
+- Optional desktop shell: PyWebView with Qt (PySide6)
 
 ## Project Structure
 
@@ -51,7 +53,11 @@ personal-ai-assistant/
 │   └── templates/
 │       └── index.html
 ├── main.py
+├── desktop.py
 ├── requirements.txt
+├── requirements-desktop.txt
+├── scripts/
+│   └── install_desktop.sh
 ├── .env.example
 └── .gitignore
 ```
@@ -115,13 +121,38 @@ sudo apt install playerctl pulseaudio-utils xdotool
 
 Some desktop controls depend on the active media player's supported MPRIS commands and your desktop session.
 
-## Run
+## Run in a Browser
 
 ```bash
 python main.py
 ```
 
 Then open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
+
+## Run as an Ubuntu Desktop App
+
+The desktop launcher opens the same Flask application in a separate native window. It does not change or replace the browser version.
+
+1. Make sure your virtual environment is activated and the project `.env` file is configured.
+2. Install the desktop dependencies:
+
+   ```bash
+   pip install -r requirements-desktop.txt
+   ```
+
+3. Launch the desktop window:
+
+   ```bash
+   python desktop.py
+   ```
+
+To add **Personal AI Assistant** to the Ubuntu applications menu:
+
+```bash
+bash scripts/install_desktop.sh
+```
+
+Then search for **Personal AI Assistant** in the applications menu. The installer uses the existing `venv/` environment and project folder, so keep both in place. On Linux, the desktop window uses the Qt backend provided by PySide6.
 
 ## API Endpoints
 
