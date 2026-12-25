@@ -1,4 +1,3 @@
+# The desktop launcher uses the installed Google Chrome or Chromium binary
+# in app mode, so no additional Python desktop GUI package is required.
 -r requirements.txt
-
-# Native desktop window (Qt backend)
-pywebview[qt]>=5.4,<7
