@@ -1,0 +1,160 @@
+
+from flask import Blueprint, jsonify, request, session
+
+from app.services.youtube_service import YouTubeService
+from app.services.desktop_service import DesktopService
+
+
+chat_bp = Blueprint("chat", __name__)
+
+conversation_service = None
+
+
+def init_chat(service):
+    global conversation_service
+    conversation_service = service
+
+
+@chat_bp.route("/api/chat", methods=["POST"])
+def chat():
+
+    # ==========================================
+    # 1. VALIDATE REQUEST
+    # ==========================================
+
+    if not request.is_json:
+        return jsonify({
+            "error": "JSON required"
+        }), 400
+
+    data = request.get_json(silent=True) or {}
+
+    message = data.get("message")
+
+    if not isinstance(message, str):
+        return jsonify({
+            "error": "Invalid message"
+        }), 400
+
+    message = message.strip()
+
+    if not message:
+        return jsonify({
+            "error": "Message is required"
+        }), 400
+
+    if len(message) > 10000:
+        return jsonify({
+            "error": "Message is too long"
+        }), 400
+
+    if conversation_service is None:
+        return jsonify({
+            "error": "Chat service is not initialized."
+        }), 503
+
+    if "chat_id" not in session:
+        session["chat_id"] = (
+            conversation_service.create_session()
+        )
+
+    # ==========================================
+    # 2. DESKTOP MEDIA CONTROL
+    # ==========================================
+
+    try:
+
+        if DesktopService.is_media_control_request(message):
+
+            desktop = DesktopService()
+
+            answer = desktop.execute(message)
+
+            return jsonify({
+                "type": "chat",
+                "response": answer,
+            })
+
+        # ==========================================
+        # 3. YOUTUBE VIDEO SEARCH
+        # ==========================================
+
+        if YouTubeService.is_youtube_request(message):
+
+            youtube = YouTubeService()
+
+            query = YouTubeService.extract_search_query(
+                message
+            )
+
+            videos = youtube.search_videos(
+                query=query,
+                max_results=5
+            )
+
+            if not videos:
+                return jsonify({
+                    "type": "youtube",
+                    "response": (
+                        f"No YouTube videos found for: {query}"
+                    ),
+                    "query": query,
+                    "videos": [],
+                })
+
+            return jsonify({
+                "type": "youtube",
+                "response": (
+                    f"Found {len(videos)} YouTube videos "
+                    f"for: {query}"
+                ),
+                "query": query,
+                "videos": videos,
+            })
+
+        # ==========================================
+        # 4. NORMAL GROQ AI CHAT
+        # ==========================================
+
+        answer = conversation_service.send_message(
+            session["chat_id"],
+            message
+        )
+
+        return jsonify({
+            "type": "chat",
+            "response": answer,
+        })
+
+    # ==========================================
+    # 5. ERROR HANDLING
+    # ==========================================
+
+    except RuntimeError as error:
+
+        return jsonify({
+            "error": str(error)
+        }), 502
+
+    except Exception:
+
+        return jsonify({
+            "error": "Unable to process your request."
+        }), 500
+
+
+# ==========================================
+# 6. HEALTH CHECK
+# ==========================================
+
+@chat_bp.route("/api/health", methods=["GET"])
+def health():
+
+    return jsonify({
+        "status": "online",
+        "services": {
+            "groq": conversation_service is not None,
+            "youtube": True,
+            "desktop_agent": True,
+        }
+    })
