@@ -1,1 +1,171 @@
-# personal-ai-assistant
+# Personal AI Assistant
+
+A private, browser-based personal AI workspace built with Flask and Groq. It brings AI chat, YouTube video discovery, and desktop media controls into one clean interface.
+
+## Preview
+
+<!-- Add the application screenshot at screenshots/personal-ai-assistant.webp to display it here. -->
+
+## Features
+
+- **AI chat** — conversational assistance powered by the Groq API.
+- **YouTube search** — find videos and tutorials with the YouTube Data API v3.
+- **Desktop media controls** — interact with supported desktop media players and system audio tools.
+- **Conversation controls** — start a fresh conversation.
+- **Service health endpoint** — check which optional integrations are configured and available.
+- **Responsive dark interface** — a focused workspace for everyday use.
+
+## Tech Stack
+
+- Python 3.12+
+- Flask
+- Groq Python SDK
+- YouTube Data API v3
+- HTML, CSS, and JavaScript
+- Ubuntu desktop utilities: `playerctl`, `pactl`, and `xdotool`
+
+## Project Structure
+
+```text
+personal-ai-assistant/
+├── app/
+│   ├── __init__.py
+│   ├── config.py
+│   ├── ai/
+│   │   ├── __init__.py
+│   │   ├── assistant.py
+│   │   └── client.py
+│   ├── routes/
+│   │   ├── __init__.py
+│   │   └── chat.py
+│   ├── services/
+│   │   ├── __init__.py
+│   │   ├── conversation.py
+│   │   ├── youtube_service.py
+│   │   └── desktop_service.py
+│   ├── static/
+│   │   ├── css/
+│   │   │   └── style.css
+│   │   └── js/
+│   │       └── app.js
+│   └── templates/
+│       └── index.html
+├── main.py
+├── requirements.txt
+├── .env.example
+└── .gitignore
+```
+
+## Requirements
+
+- Python 3.12 or newer
+- A [Groq API key](https://console.groq.com/keys)
+- A [YouTube Data API v3 key](https://console.cloud.google.com/) (optional; required for YouTube search)
+- Ubuntu or another Linux desktop for the optional desktop media controls
+
+## Installation
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/MinZawHtay/personal-ai-assistant.git
+   cd personal-ai-assistant
+   ```
+
+2. Create and activate a virtual environment:
+
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate
+   ```
+
+3. Install dependencies:
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. Create your environment file:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+5. Edit `.env` and add your API keys:
+
+   ```env
+   GROQ_API_KEY=your_groq_api_key_here
+   GROQ_MODEL=openai/gpt-oss-20b
+   SECRET_KEY=replace_with_a_long_random_secret
+
+   # Optional: enables YouTube search
+   YOUTUBE_API_KEY=your_youtube_api_key_here
+   ```
+
+   Keep your real `.env` file private. Never commit API keys or secrets.
+
+## Desktop Utilities (Ubuntu)
+
+Install the optional tools used by desktop media controls:
+
+```bash
+sudo apt update
+sudo apt install playerctl pulseaudio-utils xdotool
+```
+
+Some desktop controls depend on the active media player's supported MPRIS commands and your desktop session.
+
+## Run
+
+```bash
+python main.py
+```
+
+Then open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
+
+## API Endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/` | Web application |
+| `POST` | `/api/chat` | Send a chat message |
+| `POST` | `/api/chat/new` | Start a new conversation |
+| `GET` | `/api/health` | Check application and optional service availability |
+
+### Chat request example
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Help me organize my day"}'
+```
+
+## Example Prompts
+
+- Help me organize my daily tasks.
+- Explain this Python code.
+- Find YouTube tutorials about Flask.
+- Summarize the key steps for learning a new technology.
+
+## Notes and Limitations
+
+- YouTube search requires a valid YouTube Data API key.
+- Some YouTube videos cannot be embedded by their owners; use the provided YouTube link when embedding is unavailable.
+- Desktop controls require the relevant Linux utilities and a compatible media player.
+- Media-player commands such as next or previous may not be supported by every player.
+- Conversation history is held in the application's session/runtime and is not a permanent database-backed chat archive.
+
+## Security
+
+- Store API keys and the Flask secret in `.env`.
+- Do not commit `.env` or share secrets in screenshots or logs.
+- Use a strong, unique `SECRET_KEY`.
+- This project is intended to run locally unless you add appropriate production security, HTTPS, and deployment configuration.
+
+## License
+
+No license file is currently included. All rights remain with the repository owner unless a license is added.
+
+---
+
+Built by [MinZawHtay](https://github.com/MinZawHtay).
