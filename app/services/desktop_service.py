@@ -1,8 +1,34 @@
 
+import shutil
 import subprocess
 
 
 class DesktopService:
+
+    @staticmethod
+    def open_in_chrome(url):
+        """Open a YouTube URL in a new Google Chrome tab."""
+        if not url or not url.startswith("https://www.youtube.com/watch?"):
+            return "Invalid YouTube video URL."
+
+        chrome = (
+            shutil.which("google-chrome")
+            or shutil.which("google-chrome-stable")
+        )
+
+        if not chrome:
+            return "Google Chrome was not found."
+
+        try:
+            subprocess.Popen(
+                [chrome, "--new-tab", url],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return None
+        except OSError:
+            return "Unable to open the video in Google Chrome."
 
     @staticmethod
     def _run(command, timeout=5):
