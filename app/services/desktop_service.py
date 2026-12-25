@@ -96,10 +96,28 @@ class DesktopService:
         return players[0]
 
     
+    def _youtube_tab_search_term(self):
+        """Get the title of the currently playing Chrome media session."""
+        result = self._run(["playerctl", "-l"])
+        if not result or result.returncode != 0:
+            return "youtube.com"
+
+        players = [
+            item.strip() for item in result.stdout.splitlines()
+            if item.strip() and ("chrome" in item.lower() or "chromium" in item.lower())
+        ]
+        for player in players:
+            metadata = self._run([
+                "playerctl", "-p", player, "metadata", "--format", "{{title}}"
+            ])
+            if metadata and metadata.returncode == 0 and metadata.stdout.strip():
+                return metadata.stdout.strip()
+        return "youtube.com"
+
     def _activate_youtube_tab(self):
         """
-        Locate a Chrome/Chromium window by its WM_CLASS, then use Chrome's
-        tab search to activate a tab whose title contains YouTube.
+        Find the tab by the actual playing video's title, not the word
+        'YouTube' (YouTube tab titles usually contain the song/video title).
         """
         result = self._run([
             "xdotool", "search", "--onlyvisible", "--class", "chrome"
@@ -141,29 +159,34 @@ class DesktopService:
         if activate is None or activate.returncode != 0:
             return "Unable to activate Chrome."
 
-        # Chrome's Search Tabs shortcut. Filter for YouTube and select a match.
+        search_term = self._youtube_tab_search_term()
         self._run(["xdotool", "key", "--clearmodifiers", "ctrl+shift+a"])
-        time.sleep(0.6)
+        time.sleep(0.7)
         self._run([
-            "xdotool", "type", "--clearmodifiers", "--delay", "60", "YouTube"
+            "xdotool", "key", "--clearmodifiers", "ctrl+a"
+        ])
+        self._run([
+            "xdotool", "type", "--clearmodifiers", "--delay", "35", search_term
         ])
         time.sleep(1.0)
         self._run(["xdotool", "key", "--clearmodifiers", "Return"])
-        time.sleep(0.8)
+        time.sleep(0.9)
 
-        # Read the active window ID and its title in separate xdotool calls.
         active = self._run(["xdotool", "getactivewindow"])
         if active is None or active.returncode != 0:
             return "Could not identify the selected Chrome tab."
 
         active_id = active.stdout.strip()
         title = self._run(["xdotool", "getwindowname", active_id])
-        if (
-            title is None
-            or title.returncode != 0
-            or "youtube" not in title.stdout.lower()
-        ):
-            return "I couldn't find an open YouTube tab in Chrome."
+        if title is None or title.returncode != 0:
+            return "Could not read the selected Chrome tab title."
+
+        selected_title = title.stdout.strip().lower()
+        if search_term.lower() not in selected_title and "youtube" not in selected_title:
+            return (
+                "I found the Chrome window, but couldn't select the YouTube tab. "
+                f"Expected a tab matching: {search_term}"
+            )
 
         return None
 
