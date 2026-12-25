@@ -90,6 +90,7 @@ def main() -> None:
     server_thread.start()
 
     profile_dir = tempfile.mkdtemp(prefix="personal-ai-desktop-")
+    os.environ["PERSONAL_AI_CHROME_PROFILE"] = profile_dir
     browser_process = None
 
     try:
@@ -101,6 +102,7 @@ def main() -> None:
             browser,
             f"--app={url}",
             f"--user-data-dir={profile_dir}",
+            "--remote-debugging-port=9222",
             "--no-first-run",
             "--no-default-browser-check",
             "--disable-session-crashed-bubble",
