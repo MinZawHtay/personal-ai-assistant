@@ -24,7 +24,7 @@ A private personal AI workspace built with Flask and Groq. Run it in your browse
 - YouTube Data API v3
 - HTML, CSS, and JavaScript
 - Ubuntu desktop utilities: `playerctl`, `pactl`, and `xdotool`
-- Optional desktop shell: PyWebView with Qt (PySide6)
+- Optional desktop shell: PyWebView with its Qt backend
 
 ## Project Structure
 
