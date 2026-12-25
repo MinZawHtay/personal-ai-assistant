@@ -36,3 +36,7 @@ class ConversationService:
 
     def create_session(self):
         return str(uuid.uuid4())
+
+    def delete_session(self, session_id):
+        with self.lock:
+            self.histories.pop(session_id, None)
