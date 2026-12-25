@@ -143,6 +143,20 @@ def chat():
         }), 500
 
 
+@chat_bp.route("/api/chat/new", methods=["POST"])
+def new_chat():
+    """Discard the current conversation and create a fresh one."""
+    if conversation_service is None:
+        return jsonify({"error": "Chat service is not initialized."}), 503
+
+    old_chat_id = session.get("chat_id")
+    if old_chat_id:
+        conversation_service.delete_session(old_chat_id)
+
+    session["chat_id"] = conversation_service.create_session()
+    return jsonify({"status": "ok"})
+
+
 # ==========================================
 # 6. HEALTH CHECK
 # ==========================================
