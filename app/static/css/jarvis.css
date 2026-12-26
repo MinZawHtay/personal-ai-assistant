@@ -120,3 +120,8 @@ html, body, *, *::before, *::after {
   opacity: .52;
   transform: scale(1.22);
 }
+
+
+/* Keep the label below the separate Arc Reactor in the stacked suit/core view. */
+.core-title { top: 89%; }
+@media(max-width:760px) { .core-title { top: 89%; } }
