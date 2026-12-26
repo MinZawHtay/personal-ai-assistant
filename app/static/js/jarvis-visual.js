@@ -168,7 +168,7 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
         const loader = new GLTFLoader();
 
         loader.load(
-            "/static/models/iron_man_mark_85.glb",
+            "/static/models/iron-man_mark_85.glb",
 
             (gltf) => {
                 try {
