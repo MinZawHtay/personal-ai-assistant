@@ -11,6 +11,7 @@ A private personal AI workspace built with Flask and Groq. Run it in your browse
 - **AI chat** — conversational assistance powered by the Groq API.
 - **YouTube search** — find videos and tutorials with the YouTube Data API v3.
 - **Desktop media controls** — interact with supported desktop media players and system audio tools.
+- **JARVIS voice assistant** — British neural speech output, Chrome speech recognition, and an opt-in “Hey Jarvis” wake phrase.
 - **Conversation controls** — start a fresh conversation.
 - **Service health endpoint** — check which optional integrations are configured and available.
 - **Responsive dark interface** — a focused workspace for everyday use.
@@ -22,6 +23,8 @@ A private personal AI workspace built with Flask and Groq. Run it in your browse
 - Flask
 - Groq Python SDK
 - YouTube Data API v3
+- Edge TTS (British English neural voice)
+- Chrome Web Speech API (speech recognition)
 - HTML, CSS, and JavaScript
 - Ubuntu desktop utilities: `playerctl`, `pactl`, and `xdotool`
 - Optional desktop shell: installed Google Chrome or Chromium in app mode
@@ -150,12 +153,28 @@ bash scripts/install_desktop.sh
 
 Then search for **Personal AI Assistant** in the applications menu. The installer uses the existing `venv/` environment and project folder, so keep both in place. The launcher creates a separate temporary Chrome profile for the desktop window and shuts down its local Flask server when the window closes.
 
+## JARVIS Voice Assistant
+
+The chat interface includes two voice controls:
+
+- **Voice On / Voice Off** enables or disables spoken assistant replies.
+- **Enable Hey Jarvis** requests microphone permission and starts continuous wake-phrase recognition. Say “Hey Jarvis”, then speak a command. Saying the wake phrase and command together is also supported.
+
+The default speech is the British English neural voice `en-GB-RyanNeural`. Voice generation uses Edge TTS and requires internet access.
+
+**Browser requirements and privacy:**
+- Use Google Chrome or Chromium and allow microphone access for the local assistant page.
+- Speech recognition uses the browser's Web Speech API. Chrome's recognition service may process microphone audio online; it is not guaranteed to be fully offline or locally processed.
+- The wake phrase is opt-in and only listens while the assistant page is open and wake mode is enabled. Disable it with the same button when you do not want the microphone active.
+- The assistant must remain open for wake-word detection. This is not a system-wide wake listener.
+
 ## API Endpoints
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | `GET` | `/` | Web application |
 | `POST` | `/api/chat` | Send a chat message |
+| `POST` | `/api/voice` | Generate British neural speech audio (MP3) |
 | `POST` | `/api/chat/new` | Start a new conversation |
 | `GET` | `/api/health` | Check application and optional service availability |
 
