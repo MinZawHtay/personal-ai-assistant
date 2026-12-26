@@ -56,6 +56,9 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
     let renderer;
     let scene;
     let camera;
+    let reactorRenderer;
+    let reactorScene;
+    let reactorCamera;
     let suit;
     let scanPlane;
     let scanRing;
@@ -88,6 +91,27 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
 
         // SCENE
         scene = new THREE.Scene();
+
+        // Independent transparent renderer keeps the Arc Reactor fixed at
+        // the true centre of the interface while the Mark 85 stays in place.
+        const reactorCanvas = document.getElementById("jarvis-reactor-center");
+        if (reactorCanvas) {
+            reactorRenderer = new THREE.WebGLRenderer({ canvas: reactorCanvas, alpha: true, antialias: true });
+            reactorRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            reactorRenderer.setSize(Math.max(1, reactorCanvas.clientWidth), Math.max(1, reactorCanvas.clientHeight), false);
+            reactorRenderer.outputColorSpace = THREE.SRGBColorSpace;
+            reactorRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+            reactorRenderer.toneMappingExposure = 1.2;
+            reactorScene = new THREE.Scene();
+            reactorCamera = new THREE.PerspectiveCamera(35, 1, 0.05, 50);
+            reactorCamera.position.set(0, 0, 3.6);
+            reactorCamera.lookAt(0, 0, 0);
+            reactorScene.add(new THREE.AmbientLight(0xffffff, 1.4));
+            reactorScene.add(new THREE.HemisphereLight(0xd8faff, 0x102b40, 1.8));
+            const reactorKey = new THREE.PointLight(0x43eaff, 4.5, 12);
+            reactorKey.position.set(0.5, 0.8, 3);
+            reactorScene.add(reactorKey);
+        }
 
         camera = new THREE.PerspectiveCamera(34, 1, 0.05, 200);
         camera.position.set(0, 0, 10);
@@ -274,19 +298,19 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                         throw new Error("No mesh objects found in GLB");
                     }
 
-                    // Keep the Mark 85 suit as its own hologram, above the reactor.
-                    // Its model scale and original appearance remain unchanged.
+                    // Keep the Mark 85 at its original display position.
                     suit = new THREE.Group();
-                    suit.position.set(0, 1.18, 0);
+                    suit.position.set(0, 0.12, 0);
                     suit.add(model);
                     platform.add(suit);
 
-                    // Display the J.A.R.V.I.S. Arc Reactor as a separate 3D object
-                    // centred beneath the suit, not mounted on the chest.
+                    // Render the Arc Reactor on its own transparent canvas, floating at
+                    // the exact centre of the screen rather than on the suit chest.
                     arcReactor = new THREE.Group();
-                    arcReactor.position.set(0, -1.55, 0.25);
+                    arcReactor.position.set(0, 0, 0.25);
                     arcReactor.scale.setScalar(0.58);
-                    platform.add(arcReactor);
+                    if (reactorScene) reactorScene.add(arcReactor);
+                    else platform.add(arcReactor);
 
                     const reactorMetal = new THREE.MeshStandardMaterial({
                         color: 0x829eaa, metalness: 0.94, roughness: 0.2
@@ -356,8 +380,7 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                     arcReactor.userData.outerRotor = reactorOuterRotor;
                     arcReactor.userData.innerRotor = reactorInnerRotor;
 
-                    // CAMERA FIT: leave room for both the full suit and the
-                    // separate reactor in the same vertical composition.
+                    // CAMERA FIT: preserve the Mark 85 suit framing.
                     const scaledRadius = sphere.radius * scaleFactor;
 
                     const verticalHalfFov = THREE.MathUtils.degToRad(
@@ -376,7 +399,7 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                     const distance =
                         (scaledRadius / Math.sin(limitingHalfFov)) * 1.18;
 
-                    camera.position.set(0, 0, Math.max(10.5, distance * 1.35));
+                    camera.position.set(0, 0, Math.max(7.8, distance * 1.05));
                     camera.lookAt(0, 0, 0);
                     camera.updateProjectionMatrix();
 
@@ -434,11 +457,17 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
         const resize = () => {
             const width = Math.max(1, canvas.clientWidth);
             const height = Math.max(1, canvas.clientHeight);
-
             renderer.setSize(width, height, false);
-
             camera.aspect = width / height;
             camera.updateProjectionMatrix();
+            const reactorCanvas = document.getElementById("jarvis-reactor-center");
+            if (reactorCanvas && reactorRenderer && reactorCamera) {
+                const rw = Math.max(1, reactorCanvas.clientWidth);
+                const rh = Math.max(1, reactorCanvas.clientHeight);
+                reactorRenderer.setSize(rw, rh, false);
+                reactorCamera.aspect = rw / rh;
+                reactorCamera.updateProjectionMatrix();
+            }
         };
 
         if (window.ResizeObserver) {
@@ -459,8 +488,8 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                 // Smooth, continuous 360-degree rotation (about 18 seconds per turn).
                 suit.rotation.y = time * 0.35;
 
-                // Gentle floating in the upper display position.
-                suit.position.y = 1.18 + Math.sin(time * 0.8) * 0.035;
+                // Preserve the suit’s original gentle floating position.
+                suit.position.y = 0.12 + Math.sin(time * 0.8) * 0.035;
 
                 // Very subtle holographic tilt.
                 suit.rotation.x = Math.sin(time * 0.5) * 0.012;
@@ -485,7 +514,7 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                     currentMode === "listening" ? 0.55 : 0.18;
                 arcReactor.userData.outerRotor.rotation.z = time * speed;
                 arcReactor.userData.innerRotor.rotation.z = -time * speed * 1.6;
-                arcReactor.scale.setScalar(0.30 + pulse * (
+                arcReactor.scale.setScalar(0.52 + pulse * (
                     currentMode === "speaking" ? 0.012 : 0.006
                 ));
                 if (reactorCore) reactorCore.material.opacity = 0.82 + pulse * 0.16;
@@ -500,6 +529,10 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                 0.045 + Math.sin(time * 3) * 0.02;
 
             renderer.render(scene, camera);
+            if (reactorRenderer && reactorScene && reactorCamera) {
+                if (arcReactor) arcReactor.rotation.y = Math.sin(time * 0.35) * 0.035;
+                reactorRenderer.render(reactorScene, reactorCamera);
+            }
         };
 
         tick(0);
