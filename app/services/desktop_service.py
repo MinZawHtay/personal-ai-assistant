@@ -160,15 +160,15 @@ class DesktopService:
         applications = {}
         for window_id in window_ids:
             title = self._run(["xdotool", "getwindowname", window_id])
-            klass = self._run(["xdotool", "getwindowclassname", window_id])
+            klass = self._run(["xprop", "-id", window_id, "WM_CLASS"])
             if not title or title.returncode != 0:
                 continue
-            app_name = (
-                klass.stdout.strip() if klass and klass.returncode == 0
-                else "Unknown application"
-            )
-            if not app_name:
-                app_name = "Unknown application"
+            app_name = "Unknown application"
+            if klass and klass.returncode == 0 and "=" in klass.stdout:
+                class_value = klass.stdout.split("=", 1)[1].strip()
+                quoted = re.findall(r'"([^"]+)"', class_value)
+                if quoted:
+                    app_name = quoted[-1]
             applications.setdefault(app_name, set()).add(title.stdout.strip() or "(untitled window)")
         return applications
 
