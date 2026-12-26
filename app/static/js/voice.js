@@ -7,6 +7,8 @@
     let wakeArmed = false;
     let isSpeaking = false;
     let audioPlayer = null;
+    let audioContext = null;
+    let audioAnalyser = null;
     let restartTimer = null;
 
     const wakeButton = document.getElementById("jarvis-wake-toggle");
@@ -99,20 +101,44 @@
             }
 
             audioPlayer = new Audio(audioUrl);
+
+            // Route the real JARVIS voice through a Web Audio analyser so the
+            // central Arc Reactor can pulse in sync with spoken syllables.
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass) {
+                if (!audioContext) {
+                    audioContext = new AudioContextClass();
+                    audioAnalyser = audioContext.createAnalyser();
+                    audioAnalyser.fftSize = 256;
+                    audioAnalyser.smoothingTimeConstant = 0.72;
+                    audioAnalyser.connect(audioContext.destination);
+                    window.jarvisAudioAnalyser = audioAnalyser;
+                }
+                if (audioContext.state === "suspended") {
+                    await audioContext.resume();
+                }
+                const voiceSource = audioContext.createMediaElementSource(audioPlayer);
+                voiceSource.connect(audioAnalyser);
+            }
+
             audioPlayer.onended = () => {
                 URL.revokeObjectURL(audioUrl);
                 isSpeaking = false;
+                if (window.jarvisSetMode) window.jarvisSetMode(wakeEnabled ? "listening" : "idle");
+                setStatus(wakeEnabled ? "Jarvis is listening" : "Voice ready");
                 restartRecognition();
             };
             audioPlayer.onerror = () => {
                 URL.revokeObjectURL(audioUrl);
                 isSpeaking = false;
+                if (window.jarvisSetMode) window.jarvisSetMode("idle");
                 restartRecognition();
                 setStatus("Voice playback failed");
             };
 
             await audioPlayer.play();
-            setStatus(wakeEnabled ? "Jarvis is listening" : "Voice ready");
+            // Keep the speaking state active until the audio actually ends.
+            setStatus("Jarvis is speaking");
         } catch (error) {
             console.error("JARVIS voice error:", error);
             isSpeaking = false;
