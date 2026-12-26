@@ -213,10 +213,12 @@ function handleResponse(data) {
     }
 
     if (data.type === "chat") {
-        appendMessage(
-            "assistant",
-            data.response || "I couldn't generate a response."
-        );
+        const responseText = data.response || "I couldn't generate a response.";
+        appendMessage("assistant", responseText);
+
+        if (typeof window.jarvisSpeak === "function") {
+            window.jarvisSpeak(responseText);
+        }
         return;
     }
 
