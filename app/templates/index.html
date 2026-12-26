@@ -985,6 +985,40 @@
         }
 
 
+
+        /* JARVIS voice controls */
+        .jarvis-controls {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 9px;
+            width: min(900px, calc(100% - 40px));
+            margin: 0 auto 10px;
+        }
+
+        .jarvis-controls button {
+            padding: 8px 13px;
+            border: 1px solid rgba(167,139,250,.28);
+            border-radius: 20px;
+            background: rgba(139,92,246,.09);
+            color: #cfc4ff;
+            font-size: 11px;
+            font-weight: 600;
+            transition: .2s;
+        }
+
+        .jarvis-controls button:hover,
+        .jarvis-controls button.active {
+            border-color: #9b82ff;
+            background: rgba(139,92,246,.22);
+            color: #fff;
+        }
+
+        #jarvis-voice-status {
+            color: #85899d;
+            font-size: 11px;
+        }
+
     </style>
 
 </head>
@@ -1188,6 +1222,16 @@
 
         <div class="composer-wrapper">
 
+            <div class="jarvis-controls">
+                <button id="jarvis-wake-toggle" type="button" aria-pressed="false">
+                    Enable Hey Jarvis
+                </button>
+                <button id="jarvis-voice-toggle" type="button" aria-pressed="false">
+                    Voice Off
+                </button>
+                <span id="jarvis-voice-status" role="status">Voice assistant ready</span>
+            </div>
+
             <form id="chat-form" class="composer">
 
                 <textarea
@@ -1233,6 +1277,7 @@
 
 <!-- APPLICATION JAVASCRIPT -->
 
+<script src="{{ url_for('static', filename='js/voice.js') }}"></script>
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 
 </body>
