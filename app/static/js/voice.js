@@ -134,7 +134,7 @@
             if (command) {
                 submitSpokenCommand(command);
             } else {
-                speakText("Yes?");
+                speakText("Yes?", true);
             }
             return;
         }
@@ -183,6 +183,7 @@
         }
 
         wakeEnabled = true;
+        voiceOutputEnabled = true;
         updateButtons();
         setStatus("Requesting microphone permission…");
         try {
