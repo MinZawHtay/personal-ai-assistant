@@ -85,3 +85,38 @@ html, body, *, *::before, *::after {
   filter: drop-shadow(0 0 7px #38dfff99);
   animation-duration: 8s;
 }
+
+
+/* Arc Reactor presentation: keep the core luminous, centred and unobstructed. */
+.core-title {
+  top: 78%;
+  gap: 7px;
+}
+
+.core-title span {
+  letter-spacing: 5px;
+  text-shadow: 0 0 10px #8af6ff, 0 0 24px #00cfff99;
+}
+
+.core-title small {
+  letter-spacing: 2px;
+}
+
+.interface[data-mode="idle"] .core-halo {
+  opacity: .20;
+}
+
+.interface[data-mode="listening"] .core-halo {
+  opacity: .34;
+  transform: scale(1.08);
+}
+
+.interface[data-mode="thinking"] .core-halo {
+  opacity: .48;
+  transform: scale(1.18);
+}
+
+.interface[data-mode="speaking"] .core-halo {
+  opacity: .52;
+  transform: scale(1.22);
+}
