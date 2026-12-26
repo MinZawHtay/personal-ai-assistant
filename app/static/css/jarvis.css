@@ -52,3 +52,36 @@ html, body, *, *::before, *::after {
   width: 0;
   height: 0;
 }
+
+
+/* Calm JARVIS core responses: restrained holographic movement per interaction state. */
+.interface[data-mode="idle"] .orbit-a,
+.interface[data-mode="idle"] .orbit-b,
+.interface[data-mode="idle"] .orbit-c {
+  opacity: .42;
+}
+
+.interface[data-mode="listening"] .orbit-a {
+  opacity: .85;
+  animation-duration: 11s;
+}
+
+.interface[data-mode="listening"] .orbit-b {
+  opacity: .72;
+  animation-duration: 16s;
+}
+
+.interface[data-mode="thinking"] .orbit-a,
+.interface[data-mode="thinking"] .orbit-b,
+.interface[data-mode="thinking"] .orbit-c {
+  opacity: 1;
+  filter: drop-shadow(0 0 5px #38dfff88);
+  animation-duration: 5s;
+}
+
+.interface[data-mode="speaking"] .orbit-a,
+.interface[data-mode="speaking"] .orbit-c {
+  opacity: .9;
+  filter: drop-shadow(0 0 7px #38dfff99);
+  animation-duration: 8s;
+}
