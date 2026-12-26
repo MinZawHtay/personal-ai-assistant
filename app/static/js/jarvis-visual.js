@@ -37,6 +37,7 @@ import { GLTFLoader } from "https://esm.sh/three@0.160.0/examples/jsm/loaders/GL
    const center=bounds.getCenter(new THREE.Vector3());
    const sphere=bounds.getBoundingSphere(new THREE.Sphere());
    model.position.sub(center);
+   model.position.x += 0.42;
    const fitRadius=Math.max(sphere.radius,.1);
    model.scale.setScalar(2.25/fitRadius);
    model.traverse((node)=>{
