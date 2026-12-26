@@ -131,6 +131,96 @@ class DesktopService:
         return self._close_application(app_name)
 
     @staticmethod
+    def is_system_monitor_request(message):
+        text = message.lower().strip()
+        phrases = (
+            "how many apps are open", "how many applications are open",
+            "which apps are open", "which applications are open",
+            "which apps are running", "what apps are running",
+            "show running apps", "list running apps", "show open apps",
+            "which software uses the most ram", "which app uses the most ram",
+            "which software uses most memory", "which app uses most memory",
+            "top memory usage", "show top 5 memory", "show memory usage",
+            "ram usage", "memory usage", "how much ram is free",
+            "how much memory is free", "system resources", "cpu usage",
+            "show cpu usage", "system status",
+        )
+        return text in phrases
+
+    def _get_open_applications(self):
+        result = self._run(["wmctrl", "-lpG"])
+        if result is None or result.returncode != 0:
+            result = self._run(["xdotool", "search", "--onlyvisible", "--name", ".*"])
+            if result is None or result.returncode != 0:
+                return None
+            window_ids = result.stdout.splitlines()
+        else:
+            window_ids = [line.split()[0] for line in result.stdout.splitlines() if line.split()]
+
+        applications = {}
+        for window_id in window_ids:
+            title = self._run(["xdotool", "getwindowname", window_id])
+            klass = self._run(["xdotool", "getwindowclassname", window_id])
+            if not title or title.returncode != 0:
+                continue
+            app_name = (
+                klass.stdout.strip() if klass and klass.returncode == 0
+                else "Unknown application"
+            )
+            if not app_name:
+                app_name = "Unknown application"
+            applications.setdefault(app_name, set()).add(title.stdout.strip() or "(untitled window)")
+        return applications
+
+    def _get_memory_processes(self, limit=5):
+        result = self._run([
+            "ps", "-eo", "comm=,rss=", "--sort=-rss"
+        ], timeout=8)
+        if result is None or result.returncode != 0:
+            return None
+        totals = {}
+        for line in result.stdout.splitlines():
+            parts = line.strip().rsplit(None, 1)
+            if len(parts) != 2:
+                continue
+            name, rss_text = parts
+            try:
+                rss_kb = int(rss_text)
+            except ValueError:
+                continue
+            totals[name] = totals.get(name, 0) + rss_kb
+        return sorted(totals.items(), key=lambda item: item[1], reverse=True)[:limit]
+
+    def get_system_report(self):
+        applications = self._get_open_applications()
+        memory = self._get_memory_processes()
+        free = self._run(["free", "-h"])
+        cpu = self._run(["uptime"])
+        lines = ["**Ubuntu system report**"]
+        if applications is None:
+            lines.append("Could not read open desktop windows (install wmctrl or check xdotool).")
+        else:
+            lines.append(f"**Open windows:** {sum(len(windows) for windows in applications.values())}")
+            lines.append(f"**Applications with visible windows:** {len(applications)}")
+            for name, windows in sorted(applications.items()):
+                lines.append(f"- {name}: {len(windows)} window(s)")
+        if free and free.returncode == 0:
+            memory_line = next((line for line in free.stdout.splitlines() if line.strip().startswith("Mem:")), None)
+            if memory_line:
+                parts = memory_line.split()
+                if len(parts) >= 7:
+                    lines.append(f"**RAM:** total {parts[1]}, used {parts[2]}, free {parts[3]}, available {parts[6]}")
+        if memory is not None:
+            lines.append("**Top memory-consuming process groups (RSS combined):**")
+            for name, rss_kb in memory:
+                lines.append(f"- {name}: {rss_kb / 1024:.0f} MB")
+        else:
+            lines.append("Could not read process memory usage.")
+        if cpu and cpu.returncode == 0:
+            lines.append(f"**CPU/load:** {cpu.stdout.strip()}")
+        return "\\n".join(lines)
+
+    @staticmethod
     def open_in_chrome(url):
         """Open a YouTube URL in a new Google Chrome tab."""
         if not url or not url.startswith("https://www.youtube.com/watch?"):
