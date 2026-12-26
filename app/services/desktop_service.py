@@ -143,10 +143,25 @@ class DesktopService:
             "top memory usage", "show top 5 memory", "show memory usage",
             "ram usage", "memory usage", "how much ram is free",
             "how much memory is free", "system resources", "cpu usage",
-            "show cpu usage", "system status",
+            "show cpu usage", "system status", "show my system status",
+            "show me my system status", "show me system status",
+            "show system status", "check system status", "check my system",
+            "check system health", "computer status", "computer health",
+            "how is my computer", "how is my system",
         )
         if text in phrases:
             return True
+
+        # Accept natural variations such as "Show me my system status".
+        status_words = ("status", "health", "condition", "performance")
+        action_words = ("show", "check", "get", "tell", "give", "display", "report")
+        if (
+            any(word in text for word in status_words)
+            and any(word in text for word in ("system", "computer", "pc", "ubuntu", "linux"))
+            and any(word in text for word in action_words)
+        ):
+            return True
+
         app_question = (
             ("how many" in text or "which" in text or "what" in text or "show" in text or "list" in text)
             and any(word in text for word in ("app", "application", "software", "program", "window"))
