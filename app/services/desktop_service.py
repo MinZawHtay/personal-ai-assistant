@@ -158,30 +158,123 @@ class DesktopService:
         )
         return app_question or memory_question
 
+    @staticmethod
+    def _friendly_application_name(window_class, process_name, process_args):
+        """Convert X11 classes and process details into readable application names."""
+        class_name = (window_class or "").strip().lower()
+        process = (process_name or "").strip().lower()
+        args = (process_args or "").lower()
+
+        if "mutter-x11-frames" in class_name or "mutter" in process:
+            return "Mutter (GNOME window manager)", "system"
+        if process == "gjs" or class_name in ("gjs", "gnome-shell"):
+            if "ding.js" in args:
+                return "Desktop Icons NG (GNOME extension)", "system"
+            if "org.gnome.shell.notifications" in args:
+                return "GNOME Notifications", "system"
+            if "org.gnome.screensaver" in args:
+                return "GNOME ScreenSaver", "system"
+            return "GNOME Shell component (GJS)", "system"
+
+        known_classes = {
+            "google-chrome": "Google Chrome",
+            "google-chrome-stable": "Google Chrome",
+            "chromium": "Chromium",
+            "firefox": "Firefox",
+            "telegramdesktop": "Telegram Desktop",
+            "telegram-desktop": "Telegram Desktop",
+            "code_code": "Visual Studio Code",
+            "code": "Visual Studio Code",
+            "gnome-terminal": "GNOME Terminal",
+            "gnome-terminal-server": "GNOME Terminal",
+            "nautilus": "Files",
+            "org.gnome.nautilus": "Files",
+            "gnome-calculator": "Calculator",
+        }
+        if class_name in known_classes:
+            return known_classes[class_name], "application"
+
+        known_processes = {
+            "chrome": "Google Chrome",
+            "chromium": "Chromium",
+            "firefox": "Firefox",
+            "telegram-deskto": "Telegram Desktop",
+            "telegram-desktop": "Telegram Desktop",
+            "code": "Visual Studio Code",
+            "gnome-terminal-": "GNOME Terminal",
+            "nautilus": "Files",
+            "gnome-calculato": "Calculator",
+        }
+        if process in known_processes:
+            return known_processes[process], "application"
+
+        if process:
+            return process.replace("-", " ").title(), "application"
+        if window_class:
+            return window_class, "application"
+        return "Unknown application", "unknown"
+
     def _get_open_applications(self):
+        """Read visible X11 windows and classify apps separately from GNOME internals."""
         result = self._run(["wmctrl", "-lpG"])
-        if result is None or result.returncode != 0:
+        windows = []
+        if result is not None and result.returncode == 0:
+            for line in result.stdout.splitlines():
+                parts = line.split(None, 8)
+                if len(parts) >= 3:
+                    windows.append((parts[0], parts[2]))
+        else:
             result = self._run(["xdotool", "search", "--onlyvisible", "--name", ".*"])
             if result is None or result.returncode != 0:
                 return None
-            window_ids = result.stdout.splitlines()
-        else:
-            window_ids = [line.split()[0] for line in result.stdout.splitlines() if line.split()]
+            windows = [(window_id.strip(), None) for window_id in result.stdout.splitlines() if window_id.strip()]
 
         applications = {}
-        for window_id in window_ids:
+        system_components = {}
+        unknown_windows = []
+
+        for window_id, window_pid in windows:
             title = self._run(["xdotool", "getwindowname", window_id])
-            klass = self._run(["xprop", "-id", window_id, "WM_CLASS"])
             if not title or title.returncode != 0:
                 continue
-            app_name = "Unknown application"
+            window_title = title.stdout.strip() or "(untitled window)"
+
+            klass = self._run(["xprop", "-id", window_id, "WM_CLASS"])
+            window_class = ""
             if klass and klass.returncode == 0 and "=" in klass.stdout:
-                class_value = klass.stdout.split("=", 1)[1].strip()
-                quoted = re.findall(r'"([^"]+)"', class_value)
+                quoted = re.findall(r'"([^"]+)"', klass.stdout.split("=", 1)[1])
                 if quoted:
-                    app_name = quoted[-1]
-            applications.setdefault(app_name, set()).add(title.stdout.strip() or "(untitled window)")
-        return applications
+                    window_class = quoted[-1]
+
+            if not window_pid or window_pid == "0":
+                pid_result = self._run(["xdotool", "getwindowpid", window_id])
+                if pid_result and pid_result.returncode == 0:
+                    window_pid = pid_result.stdout.strip()
+
+            process_name = ""
+            process_args = ""
+            if window_pid and window_pid.isdigit() and window_pid != "0":
+                process = self._run(["ps", "-p", window_pid, "-o", "comm=,args="])
+                if process and process.returncode == 0 and process.stdout.strip():
+                    process_parts = process.stdout.strip().split(None, 1)
+                    process_name = process_parts[0]
+                    process_args = process_parts[1] if len(process_parts) > 1 else ""
+
+            app_name, category = self._friendly_application_name(
+                window_class, process_name, process_args
+            )
+            if category == "system":
+                system_components.setdefault(app_name, set()).add(window_title)
+            elif category == "unknown":
+                unknown_windows.append((window_pid or "unavailable", window_title))
+            else:
+                applications.setdefault(app_name, set()).add(window_title)
+
+        return {
+            "applications": applications,
+            "system": system_components,
+            "unknown": unknown_windows,
+        }
 
     def _get_memory_processes(self, limit=5):
         result = self._run([
@@ -203,18 +296,38 @@ class DesktopService:
         return sorted(totals.items(), key=lambda item: item[1], reverse=True)[:limit]
 
     def get_system_report(self):
-        applications = self._get_open_applications()
+        window_data = self._get_open_applications()
         memory = self._get_memory_processes()
         free = self._run(["free", "-h"])
         cpu = self._run(["uptime"])
         lines = ["**Ubuntu system report**"]
-        if applications is None:
+
+        if window_data is None:
             lines.append("Could not read open desktop windows (install wmctrl or check xdotool).")
         else:
-            lines.append(f"**Open windows:** {sum(len(windows) for windows in applications.values())}")
-            lines.append(f"**Applications with visible windows:** {len(applications)}")
-            for name, windows in sorted(applications.items()):
-                lines.append(f"- {name}: {len(windows)} window(s)")
+            applications = window_data["applications"]
+            system_components = window_data["system"]
+            unknown_windows = window_data["unknown"]
+            app_window_count = sum(len(titles) for titles in applications.values())
+            system_window_count = sum(len(titles) for titles in system_components.values())
+
+            lines.append(f"**Open application windows:** {app_window_count}")
+            lines.append(f"**User applications with visible windows:** {len(applications)}")
+            if applications:
+                lines.append("**Running user applications:**")
+                for name, titles in sorted(applications.items()):
+                    lines.append(f"- {name}: {len(titles)} window(s)")
+
+            if system_components:
+                lines.append(f"**GNOME/system windows:** {system_window_count}")
+                for name, titles in sorted(system_components.items()):
+                    lines.append(f"- {name}: {len(titles)} window(s)")
+
+            if unknown_windows:
+                lines.append("**Unidentified windows (PID and title):**")
+                for pid, title in unknown_windows:
+                    lines.append(f"- PID {pid}: {title}")
+
         if free and free.returncode == 0:
             memory_line = next((line for line in free.stdout.splitlines() if line.strip().startswith("Mem:")), None)
             if memory_line:
@@ -222,14 +335,14 @@ class DesktopService:
                 if len(parts) >= 7:
                     lines.append(f"**RAM:** total {parts[1]}, used {parts[2]}, free {parts[3]}, available {parts[6]}")
         if memory is not None:
-            lines.append("**Top memory-consuming process groups (RSS combined):**")
+            lines.append("**Top memory-consuming process groups (RSS combined; approximate):**")
             for name, rss_kb in memory:
                 lines.append(f"- {name}: {rss_kb / 1024:.0f} MB")
         else:
             lines.append("Could not read process memory usage.")
         if cpu and cpu.returncode == 0:
             lines.append(f"**System load:** {cpu.stdout.strip()}")
-        return "\n".join(lines)
+        return "\\n".join(lines)
 
     @staticmethod
     def open_in_chrome(url):
