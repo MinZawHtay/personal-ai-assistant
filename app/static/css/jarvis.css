@@ -122,6 +122,10 @@ html, body, *, *::before, *::after {
 }
 
 
-/* Keep the label below the separate Arc Reactor in the stacked suit/core view. */
-.core-title { top: 89%; }
-@media(max-width:760px) { .core-title { top: 89%; } }
+/* Restore the Mark 85 label to its original position. */
+.core-title { top: 78%; }
+@media(max-width:760px) { .core-title { top: 73%; } }
+
+/* Transparent Arc Reactor layer centred independently of the suit. */
+#jarvis-reactor-center{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(170px,19vw,250px);height:clamp(170px,19vw,250px);pointer-events:none;filter:drop-shadow(0 0 24px #20dfff88)}
+@media(max-width:760px){#jarvis-reactor-center{top:43%;width:clamp(150px,35vw,210px);height:clamp(150px,35vw,210px)}}
