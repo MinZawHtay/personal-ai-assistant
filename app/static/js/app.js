@@ -13,6 +13,7 @@ const newChatButton = document.getElementById("new-chat");
 
 const menuToggle = document.getElementById("menu-toggle");
 const sidebar = document.getElementById("sidebar");
+const welcomePanel = document.getElementById("welcome-panel");
 
 // ==========================================
 // CONFIGURATION
@@ -154,6 +155,7 @@ async function handleSubmit(event) {
         return;
     }
 
+    if (welcomePanel) welcomePanel.hidden = true;
     appendMessage("user", message);
 
     input.value = "";
@@ -572,19 +574,7 @@ async function startNewChat() {
         }
 
         messages.innerHTML = "";
-
-        const welcome = document.createElement("div");
-        welcome.className = "welcome";
-
-        const heading = document.createElement("h2");
-        heading.textContent = "How can I help you today?";
-
-        const description = document.createElement("p");
-        description.textContent =
-            "Ask me anything or tell me what you want to do.";
-
-        welcome.append(heading, description);
-        messages.appendChild(welcome);
+        if (welcomePanel) welcomePanel.hidden = false;
 
         if (input) {
             input.value = "";
