@@ -21,6 +21,11 @@ class DesktopService:
             "commands": ("firefox",),
             "classes": ("firefox", "Firefox"),
         },
+        "telegram": {
+            "commands": ("telegram-desktop", "telegram", "Telegram"),
+            "classes": ("Telegram", "telegram-desktop", "telegram"),
+            "fallback": ("flatpak", "run", "org.telegram.desktop"),
+        },
         "terminal": {
             "commands": ("gnome-terminal", "x-terminal-emulator", "xfce4-terminal"),
             "classes": ("Gnome-terminal", "gnome-terminal", "Xfce4-terminal"),
@@ -73,11 +78,16 @@ class DesktopService:
     def _open_application(self, app_name):
         app = self.APPLICATIONS[app_name]
         executable = next((shutil.which(name) for name in app["commands"] if shutil.which(name)), None)
-        if not executable:
+        launch_command = [executable] if executable else None
+        if not launch_command and app.get("fallback"):
+            fallback_executable = shutil.which(app["fallback"][0])
+            if fallback_executable:
+                launch_command = [fallback_executable, *app["fallback"][1:]]
+        if not launch_command:
             return f"{app_name.title()} is not installed or its launch command was not found."
         try:
             subprocess.Popen(
-                [executable],
+                launch_command,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
