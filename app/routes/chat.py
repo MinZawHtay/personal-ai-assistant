@@ -1,12 +1,13 @@
 
 import shutil
 
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, jsonify, request, session, Response
 
 from app.config import Config
 
 from app.services.youtube_service import YouTubeService
 from app.services.desktop_service import DesktopService
+from app.services.voice_service import VoiceService
 
 
 chat_bp = Blueprint("chat", __name__)
@@ -175,6 +176,32 @@ def chat():
         return jsonify({
             "error": "Unable to process your request."
         }), 500
+
+
+@chat_bp.route("/api/voice", methods=["POST"])
+def generate_voice():
+    """Return a short British neural voice response as MP3 audio."""
+    if not request.is_json:
+        return jsonify({"error": "JSON required"}), 400
+
+    data = request.get_json(silent=True) or {}
+    text = data.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return jsonify({"error": "Speech text is required."}), 400
+    if len(text) > 5000:
+        return jsonify({"error": "Speech text is too long."}), 400
+
+    try:
+        audio = VoiceService.generate(text)
+        if not audio:
+            return jsonify({"error": "The voice service returned no audio."}), 502
+        return Response(
+            audio,
+            mimetype="audio/mpeg",
+            headers={"Cache-Control": "no-store"},
+        )
+    except Exception:
+        return jsonify({"error": "Unable to generate voice audio. Check the internet connection and edge-tts installation."}), 502
 
 
 @chat_bp.route("/api/chat/new", methods=["POST"])
