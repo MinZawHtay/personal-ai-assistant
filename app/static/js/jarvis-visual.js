@@ -18,7 +18,7 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
 
     let currentMode = "idle";
     const labels = {
-        idle: ["MARK 85 / STANDBY", "ARC REACTOR ONLINE"],
+        idle: ["MARK 85 / ARC REACTOR", "SYSTEM STANDBY"],
         listening: ["VOICE INPUT ACTIVE", "LISTENING FOR COMMAND"],
         thinking: ["PROCESSING REQUEST", "ANALYZING YOUR INPUT"],
         speaking: ["JARVIS RESPONDING", "TRANSMITTING VOICE RESPONSE"]
@@ -274,17 +274,19 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                         throw new Error("No mesh objects found in GLB");
                     }
 
-                    // Keep the suit centered directly above the hologram platform ring.
-                    // Rotating the pivot prevents the model from orbiting around the scene origin.
+                    // Keep the Mark 85 suit as its own hologram, above the reactor.
+                    // Its model scale and original appearance remain unchanged.
                     suit = new THREE.Group();
-                    suit.position.set(0, 0.12, 0);
+                    suit.position.set(0, 1.18, 0);
                     suit.add(model);
+                    platform.add(suit);
 
-                    // Chest-mounted J.A.R.V.I.S. Arc Reactor, attached to the Mark 85 suit.
+                    // Display the J.A.R.V.I.S. Arc Reactor as a separate 3D object
+                    // centred beneath the suit, not mounted on the chest.
                     arcReactor = new THREE.Group();
-                    arcReactor.position.set(0, 0.48, 0.34);
-                    arcReactor.scale.setScalar(0.30);
-                    suit.add(arcReactor);
+                    arcReactor.position.set(0, -1.55, 0.25);
+                    arcReactor.scale.setScalar(0.58);
+                    platform.add(arcReactor);
 
                     const reactorMetal = new THREE.MeshStandardMaterial({
                         color: 0x829eaa, metalness: 0.94, roughness: 0.2
@@ -353,9 +355,9 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
 
                     arcReactor.userData.outerRotor = reactorOuterRotor;
                     arcReactor.userData.innerRotor = reactorInnerRotor;
-                    platform.add(suit);
 
-                    // CAMERA FIT TO SCALED MODEL
+                    // CAMERA FIT: leave room for both the full suit and the
+                    // separate reactor in the same vertical composition.
                     const scaledRadius = sphere.radius * scaleFactor;
 
                     const verticalHalfFov = THREE.MathUtils.degToRad(
@@ -374,7 +376,7 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                     const distance =
                         (scaledRadius / Math.sin(limitingHalfFov)) * 1.18;
 
-                    camera.position.set(0, 0, Math.max(4, distance));
+                    camera.position.set(0, 0, Math.max(10.5, distance * 1.35));
                     camera.lookAt(0, 0, 0);
                     camera.updateProjectionMatrix();
 
@@ -457,8 +459,8 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                 // Smooth, continuous 360-degree rotation (about 18 seconds per turn).
                 suit.rotation.y = time * 0.35;
 
-                // Gentle floating while keeping the suit slightly raised above the platform center.
-                suit.position.y = 0.12 + Math.sin(time * 0.8) * 0.035;
+                // Gentle floating in the upper display position.
+                suit.position.y = 1.18 + Math.sin(time * 0.8) * 0.035;
 
                 // Very subtle holographic tilt.
                 suit.rotation.x = Math.sin(time * 0.5) * 0.012;
