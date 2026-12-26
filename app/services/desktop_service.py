@@ -1,6 +1,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -9,6 +10,115 @@ from urllib.error import URLError, HTTPError
 
 
 class DesktopService:
+
+    # Common desktop applications and their Linux window classes.
+    APPLICATIONS = {
+        "chrome": {
+            "commands": ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"),
+            "classes": ("Google-chrome", "google-chrome", "Chromium", "chromium"),
+        },
+        "firefox": {
+            "commands": ("firefox",),
+            "classes": ("firefox", "Firefox"),
+        },
+        "terminal": {
+            "commands": ("gnome-terminal", "x-terminal-emulator", "xfce4-terminal"),
+            "classes": ("Gnome-terminal", "gnome-terminal", "Xfce4-terminal"),
+        },
+        "calculator": {
+            "commands": ("gnome-calculator", "kcalc"),
+            "classes": ("Gnome-calculator", "gnome-calculator", "kcalc"),
+        },
+        "files": {
+            "commands": ("nautilus", "thunar", "dolphin"),
+            "classes": ("Nautilus", "Thunar", "Dolphin"),
+        },
+        "text editor": {
+            "commands": ("gnome-text-editor", "gedit", "mousepad"),
+            "classes": ("gnome-text-editor", "Gedit", "Mousepad"),
+        },
+        "vs code": {
+            "commands": ("code",),
+            "classes": ("Code", "code"),
+        },
+    }
+
+    APP_ALIASES = {
+        "google chrome": "chrome",
+        "google-chrome": "chrome",
+        "chromium browser": "chrome",
+        "visual studio code": "vs code",
+        "vscode": "vs code",
+        "code editor": "vs code",
+        "file manager": "files",
+        "file explorer": "files",
+        "text editor": "text editor",
+        "gnome terminal": "terminal",
+    }
+
+    @classmethod
+    def _parse_application_request(cls, message):
+        match = re.fullmatch(
+            r"(?:please\\s+)?(open|launch|start|close|quit|exit)\\s+(?:the\\s+)?(.+?)(?:\\s+software|\\s+application|\\s+app)?",
+            message.strip().lower(),
+        )
+        if not match:
+            return None
+        action, requested_name = match.groups()
+        app_name = cls.APP_ALIASES.get(requested_name, requested_name)
+        if app_name not in cls.APPLICATIONS:
+            return None
+        return ("open" if action in ("open", "launch", "start") else "close", app_name)
+
+    def _open_application(self, app_name):
+        app = self.APPLICATIONS[app_name]
+        executable = next((shutil.which(name) for name in app["commands"] if shutil.which(name)), None)
+        if not executable:
+            return f"{app_name.title()} is not installed or its launch command was not found."
+        try:
+            subprocess.Popen(
+                [executable],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return f"Opened {app_name.title()}."
+        except OSError as error:
+            return f"Unable to open {app_name.title()}: {error}"
+
+    def _close_application(self, app_name):
+        app = self.APPLICATIONS[app_name]
+        closed = 0
+        for window_class in app["classes"]:
+            result = self._run([
+                "xdotool", "search", "--onlyvisible", "--class", window_class
+            ])
+            if result is None or result.returncode != 0:
+                continue
+            for window_id in result.stdout.splitlines():
+                window_id = window_id.strip()
+                if not window_id:
+                    continue
+                title = self._run(["xdotool", "getwindowname", window_id])
+                window_title = title.stdout.strip().lower() if title and title.returncode == 0 else ""
+                # Never close the browser window hosting this assistant.
+                if "personal ai assistant" in window_title:
+                    continue
+                close_result = self._run(["xdotool", "windowclose", window_id])
+                if close_result and close_result.returncode == 0:
+                    closed += 1
+        if closed:
+            return f"Closed {app_name.title()} ({closed} window(s))."
+        return (
+            f"I couldn't find an open {app_name.title()} window to close. "
+            "The Personal AI Assistant window is protected."
+        )
+
+    def _handle_application_request(self, request):
+        action, app_name = request
+        if action == "open":
+            return self._open_application(app_name)
+        return self._close_application(app_name)
 
     @staticmethod
     def open_in_chrome(url):
@@ -71,7 +181,11 @@ class DesktopService:
             "what is playing", "current song", "now playing"
         }
 
-        return message.lower().strip() in commands
+        normalized = message.lower().strip()
+        return (
+            normalized in commands
+            or DesktopService._parse_application_request(normalized) is not None
+        )
 
     def _get_player(self):
         result = self._run(["playerctl", "-l"])
@@ -202,6 +316,10 @@ class DesktopService:
     def execute(self, message):
 
         text = message.lower().strip()
+
+        application_request = self._parse_application_request(text)
+        if application_request:
+            return self._handle_application_request(application_request)
 
         commands = {
             "play": "play",
