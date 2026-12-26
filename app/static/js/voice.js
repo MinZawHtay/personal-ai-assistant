@@ -215,8 +215,16 @@
             voiceOutputEnabled = !voiceOutputEnabled;
             updateButtons();
             setStatus(voiceOutputEnabled ? "British voice enabled" : "Voice output disabled");
-            if (voiceOutputEnabled) speakText("JARVIS voice online.");
-            else if (audioPlayer) audioPlayer.pause();
+            if (voiceOutputEnabled) {
+                speakText("JARVIS voice online.");
+            } else {
+                if (audioPlayer) {
+                    audioPlayer.pause();
+                    audioPlayer.currentTime = 0;
+                }
+                isSpeaking = false;
+                restartRecognition();
+            }
         });
     }
 
