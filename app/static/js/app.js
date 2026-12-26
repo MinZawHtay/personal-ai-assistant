@@ -514,7 +514,12 @@ function addCopyButtons(container) {
 
 function setLoading(loading) {
     isSending = loading;
-    if (window.jarvisSetMode) window.jarvisSetMode(loading ? "thinking" : "idle");
+    const voiceState = typeof window.jarvisVoiceState === "function"
+        ? window.jarvisVoiceState()
+        : null;
+    if (window.jarvisSetMode && (loading || !voiceState || !voiceState.isSpeaking)) {
+        window.jarvisSetMode(loading ? "thinking" : "idle");
+    }
 
     if (sendButton) {
         sendButton.disabled = loading;
