@@ -192,14 +192,17 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                         throw new Error("Invalid model dimensions");
                     }
 
-                    // CENTER MODEL
-                    model.position.sub(center);
-
                     // SCALE MODEL TO A CONSISTENT SIZE
                     const targetSize = 3.8;
                     const scaleFactor = targetSize / maxDimension;
 
                     model.scale.setScalar(scaleFactor);
+
+                    // Object3D.position is NOT multiplied by its own scale.
+                    // Apply the scaled negative bounds center so the suit
+                    // is centered in world space instead of being pushed
+                    // roughly 1,151 units below the camera.
+                    model.position.copy(center).multiplyScalar(-scaleFactor);
                     model.updateMatrixWorld(true);
 
                     // HOLOGRAPHIC MATERIALS
