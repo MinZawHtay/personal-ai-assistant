@@ -1,0 +1,235 @@
+"use strict";
+
+(() => {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let wakeEnabled = false;
+    let wakeArmed = false;
+    let isSpeaking = false;
+    let audioPlayer = null;
+    let restartTimer = null;
+
+    const wakeButton = document.getElementById("jarvis-wake-toggle");
+    const voiceButton = document.getElementById("jarvis-voice-toggle");
+    const voiceStatus = document.getElementById("jarvis-voice-status");
+    const messageInput = document.getElementById("message");
+    const chatForm = document.getElementById("chat-form");
+
+    let voiceOutputEnabled = false;
+
+    function setStatus(message) {
+        if (voiceStatus) voiceStatus.textContent = message;
+    }
+
+    function notify(message) {
+        if (typeof window.showToast === "function") {
+            window.showToast(message);
+        } else {
+            setStatus(message);
+        }
+    }
+
+    function updateButtons() {
+        if (wakeButton) {
+            wakeButton.textContent = wakeEnabled ? "Listening for Hey Jarvis" : "Enable Hey Jarvis";
+            wakeButton.classList.toggle("active", wakeEnabled);
+            wakeButton.setAttribute("aria-pressed", String(wakeEnabled));
+        }
+        if (voiceButton) {
+            voiceButton.textContent = voiceOutputEnabled ? "Voice On" : "Voice Off";
+            voiceButton.classList.toggle("active", voiceOutputEnabled);
+            voiceButton.setAttribute("aria-pressed", String(voiceOutputEnabled));
+        }
+    }
+
+    function restartRecognition() {
+        if (!wakeEnabled || isSpeaking || !recognition) return;
+        clearTimeout(restartTimer);
+        restartTimer = setTimeout(() => {
+            try {
+                recognition.start();
+            } catch (error) {
+                // The browser may still be closing the previous recognition session.
+            }
+        }, 350);
+    }
+
+    function stopRecognition() {
+        if (!recognition) return;
+        try {
+            recognition.stop();
+        } catch (error) {
+            // Already stopped.
+        }
+    }
+
+    async function speakText(text, force = false) {
+        if (!text || (!voiceOutputEnabled && !force)) return;
+        isSpeaking = true;
+        stopRecognition();
+
+        try {
+            const response = await fetch("/api/voice", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "same-origin",
+                body: JSON.stringify({ text: String(text).slice(0, 5000) })
+            });
+
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.error || "Voice generation failed.");
+            }
+
+            const audioBlob = await response.blob();
+            const audioUrl = URL.createObjectURL(audioBlob);
+
+            if (audioPlayer) {
+                audioPlayer.pause();
+                URL.revokeObjectURL(audioPlayer.src);
+            }
+
+            audioPlayer = new Audio(audioUrl);
+            audioPlayer.onended = () => {
+                URL.revokeObjectURL(audioUrl);
+                isSpeaking = false;
+                restartRecognition();
+            };
+            audioPlayer.onerror = () => {
+                URL.revokeObjectURL(audioUrl);
+                isSpeaking = false;
+                restartRecognition();
+                setStatus("Voice playback failed");
+            };
+
+            await audioPlayer.play();
+            setStatus(wakeEnabled ? "Jarvis is listening" : "Voice ready");
+        } catch (error) {
+            console.error("JARVIS voice error:", error);
+            isSpeaking = false;
+            setStatus("Voice unavailable");
+            restartRecognition();
+            if (force) notify(error.message);
+        }
+    }
+
+    function submitSpokenCommand(text) {
+        const command = text.trim();
+        if (!command || !messageInput || !chatForm) return;
+        messageInput.value = command;
+        chatForm.requestSubmit();
+    }
+
+    function handleTranscript(transcript) {
+        const phrase = transcript.trim();
+        if (!phrase) return;
+
+        const wakeMatch = phrase.match(/\bhey\s+jarvis\b/i);
+        if (wakeMatch) {
+            const command = phrase.slice(wakeMatch.index + wakeMatch[0].length).trim()
+                .replace(/^[,.:;\s]+/, "");
+            wakeArmed = !command;
+            setStatus(command ? "Command received" : "Yes? Speak your command");
+
+            if (command) {
+                submitSpokenCommand(command);
+            } else {
+                speakText("Yes?");
+            }
+            return;
+        }
+
+        if (wakeArmed) {
+            wakeArmed = false;
+            setStatus("Processing your command");
+            submitSpokenCommand(phrase);
+        }
+    }
+
+    function enableWakeWord() {
+        if (!Recognition) {
+            notify("Speech recognition is not supported in this browser. Use Google Chrome.");
+            return;
+        }
+
+        if (!recognition) {
+            recognition = new Recognition();
+            recognition.continuous = true;
+            recognition.interimResults = false;
+            recognition.lang = "en-US";
+
+            recognition.onresult = (event) => {
+                for (let i = event.resultIndex; i < event.results.length; i += 1) {
+                    if (event.results[i].isFinal) {
+                        handleTranscript(event.results[i][0].transcript);
+                    }
+                }
+            };
+
+            recognition.onerror = (event) => {
+                if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+                    wakeEnabled = false;
+                    updateButtons();
+                    setStatus("Microphone permission denied");
+                    notify("Allow microphone access for this site, then enable Hey Jarvis again.");
+                } else if (event.error !== "no-speech" && event.error !== "aborted") {
+                    setStatus("Voice recognition: " + event.error);
+                }
+            };
+
+            recognition.onend = () => {
+                if (wakeEnabled && !isSpeaking) restartRecognition();
+            };
+        }
+
+        wakeEnabled = true;
+        updateButtons();
+        setStatus("Requesting microphone permission…");
+        try {
+            recognition.start();
+            setStatus("Listening for “Hey Jarvis”");
+        } catch (error) {
+            setStatus("Starting microphone…");
+        }
+    }
+
+    function disableWakeWord() {
+        wakeEnabled = false;
+        wakeArmed = false;
+        clearTimeout(restartTimer);
+        stopRecognition();
+        updateButtons();
+        setStatus("Wake word disabled");
+    }
+
+    if (wakeButton) {
+        wakeButton.addEventListener("click", () => {
+            if (wakeEnabled) disableWakeWord();
+            else enableWakeWord();
+        });
+    }
+
+    if (voiceButton) {
+        voiceButton.addEventListener("click", () => {
+            voiceOutputEnabled = !voiceOutputEnabled;
+            updateButtons();
+            setStatus(voiceOutputEnabled ? "British voice enabled" : "Voice output disabled");
+            if (voiceOutputEnabled) speakText("JARVIS voice online.");
+            else if (audioPlayer) audioPlayer.pause();
+        });
+    }
+
+    window.jarvisSpeak = (text) => speakText(text);
+    window.jarvisVoiceState = () => ({
+        wakeEnabled,
+        voiceOutputEnabled,
+        supported: Boolean(Recognition)
+    });
+
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && wakeEnabled && !isSpeaking) restartRecognition();
+    });
+
+    updateButtons();
+    if (!Recognition) setStatus("Use Chrome for wake-word recognition");
+})();
