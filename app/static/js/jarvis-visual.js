@@ -17,7 +17,7 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
     const sideClock = document.getElementById("jarvis-side-clock");
 
     const labels = {
-        idle: ["MARK VII / STANDBY", "SUIT DIAGNOSTICS READY"],
+        idle: ["MARK 85 / STANDBY", "SUIT DIAGNOSTICS READY"],
         listening: ["VOICE INPUT ACTIVE", "LISTENING FOR COMMAND"],
         thinking: ["PROCESSING REQUEST", "ANALYZING YOUR INPUT"],
         speaking: ["JARVIS RESPONDING", "TRANSMITTING VOICE RESPONSE"]
@@ -155,15 +155,15 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
         scanPlane.position.y = -1.9;
         platform.add(scanPlane);
 
-        // LOAD MARK VII
+        // LOAD IRON MAN MARK 85
         if (stageStatus) {
-            stageStatus.textContent = "LOADING MARK VII MODEL...";
+            stageStatus.textContent = "LOADING MARK 85 MODEL...";
         }
 
         const loader = new GLTFLoader();
 
         loader.load(
-            "/static/models/iron_man_mark_7.glb",
+            "/static/models/iron-man_mark_85.glb",
 
             (gltf) => {
                 try {
@@ -299,7 +299,7 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                     camera.lookAt(0, 0, 0);
                     camera.updateProjectionMatrix();
 
-                    console.log("JARVIS MARK VII LOADED", {
+                    console.log("JARVIS MARK 85 LOADED", {
                         meshCount,
                         originalDimensions: size.toArray(),
                         originalRadius: sphere.radius,
@@ -310,7 +310,7 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                     });
 
                     if (modeLabel) {
-                        modeLabel.textContent = "MARK VII / ONLINE";
+                        modeLabel.textContent = "MARK 85 / ONLINE";
                     }
 
                     if (stageStatus) {
@@ -337,14 +337,14 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
             },
 
             (error) => {
-                console.error("JARVIS Mark VII GLB failed:", error);
+                console.error("JARVIS Mark 85 GLB failed:", error);
 
                 if (stageStatus) {
                     stageStatus.textContent = "MODEL LOAD FAILED";
                 }
 
                 if (modeLabel) {
-                    modeLabel.textContent = "MARK VII / OFFLINE";
+                    modeLabel.textContent = "MARK 85 / OFFLINE";
                 }
             }
         );
