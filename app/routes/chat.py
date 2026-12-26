@@ -63,14 +63,19 @@ def chat():
         )
 
     # ==========================================
-    # 2. DESKTOP MEDIA CONTROL
+    # 2. LIVE SYSTEM MONITORING + DESKTOP CONTROL
     # ==========================================
 
     try:
 
-        if DesktopService.is_media_control_request(message):
+        desktop = DesktopService()
+        if DesktopService.is_system_monitor_request(message):
+            return jsonify({
+                "type": "chat",
+                "response": desktop.get_system_report(),
+            })
 
-            desktop = DesktopService()
+        if DesktopService.is_media_control_request(message):
 
             answer = desktop.execute(message)
 
