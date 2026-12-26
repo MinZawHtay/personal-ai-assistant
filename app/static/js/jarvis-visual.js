@@ -266,7 +266,11 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                         throw new Error("No mesh objects found in GLB");
                     }
 
-                    suit = model;
+                    // Keep the suit centered while moving its pivot right and down.
+                    // Rotating the pivot prevents the model from orbiting around the scene origin.
+                    suit = new THREE.Group();
+                    suit.position.set(0.45, -0.25, 0);
+                    suit.add(model);
                     platform.add(suit);
 
                     // CAMERA FIT TO SCALED MODEL
@@ -368,10 +372,14 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
             const time = t * 0.001;
 
             if (suit) {
-                suit.rotation.y = Math.sin(time * 0.2) * 0.24;
-                suit.rotation.x = Math.sin(time * 0.27) * 0.025;
+                // Smooth, continuous 360-degree rotation (about 18 seconds per turn).
+                suit.rotation.y = time * 0.35;
 
-                suit.position.y = Math.sin(time * 1.05) * 0.035;
+                // Gentle floating while preserving the downward offset.
+                suit.position.y = -0.25 + Math.sin(time * 0.8) * 0.035;
+
+                // Very subtle holographic tilt.
+                suit.rotation.x = Math.sin(time * 0.5) * 0.012;
 
                 suit.traverse((node) => {
                     if (node.isLineSegments && node.material) {
