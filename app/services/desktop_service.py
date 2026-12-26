@@ -229,7 +229,7 @@ class DesktopService:
             lines.append("Could not read process memory usage.")
         if cpu and cpu.returncode == 0:
             lines.append(f"**System load:** {cpu.stdout.strip()}")
-        return "\\n".join(lines)
+        return "\n".join(lines)
 
     @staticmethod
     def open_in_chrome(url):
