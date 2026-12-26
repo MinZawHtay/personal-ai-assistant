@@ -75,8 +75,8 @@
     async function speakText(text, force = false) {
         if (!text || (!voiceOutputEnabled && !force)) return;
         isSpeaking = true;
-        if (window.jarvisSetMode) window.jarvisSetMode("speaking");
-        setStatus("Jarvis is speaking");
+        if (window.jarvisSetMode) window.jarvisSetMode("thinking");
+        setStatus("Preparing voice response");
         stopRecognition();
 
         try {
@@ -137,7 +137,8 @@
             };
 
             await audioPlayer.play();
-            // Keep the speaking state active until the audio actually ends.
+            // Switch to speaking only when audible playback has actually started.
+            if (window.jarvisSetMode) window.jarvisSetMode("speaking");
             setStatus("Jarvis is speaking");
         } catch (error) {
             console.error("JARVIS voice error:", error);
@@ -267,6 +268,7 @@
     window.jarvisVoiceState = () => ({
         wakeEnabled,
         voiceOutputEnabled,
+        isSpeaking,
         supported: Boolean(Recognition)
     });
 
