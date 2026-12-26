@@ -504,22 +504,39 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
 
             scanRing.rotation.z = time * 0.12;
 
+            // Read the live frequency spectrum from JARVIS speech playback.
+            // The reactor reacts to the actual voice signal, not a random speaking loop.
+            let voiceLevel = 0;
+            const analyser = window.jarvisAudioAnalyser;
+            if (currentMode === "speaking" && analyser) {
+                const samples = window.jarvisAudioSamples ||
+                    (window.jarvisAudioSamples = new Uint8Array(analyser.frequencyBinCount));
+                analyser.getByteFrequencyData(samples);
+                let total = 0;
+                for (let i = 2; i < Math.min(samples.length, 42); i += 1) {
+                    total += samples[i];
+                }
+                voiceLevel = Math.min(1, (total / Math.max(1, Math.min(samples.length, 42) - 2)) / 150);
+            }
+            window.jarvisVisualVoiceLevel = (window.jarvisVisualVoiceLevel || 0) * 0.68 + voiceLevel * 0.32;
+
             if (arcReactor) {
                 const pulseSpeed = currentMode === "speaking" ? 3.2 :
                     currentMode === "thinking" ? 2.5 :
                     currentMode === "listening" ? 1.8 : 0.9;
                 const pulse = (Math.sin(time * pulseSpeed) + 1) * 0.5;
+                const liveVoice = currentMode === "speaking" ? window.jarvisVisualVoiceLevel : 0;
                 const speed = currentMode === "thinking" ? 1.4 :
-                    currentMode === "speaking" ? 0.95 :
+                    currentMode === "speaking" ? 0.95 + liveVoice * 1.8 :
                     currentMode === "listening" ? 0.55 : 0.18;
                 arcReactor.userData.outerRotor.rotation.z = time * speed;
-                arcReactor.userData.innerRotor.rotation.z = -time * speed * 1.6;
-                arcReactor.scale.setScalar(0.52 + pulse * (
-                    currentMode === "speaking" ? 0.012 : 0.006
-                ));
-                if (reactorCore) reactorCore.material.opacity = 0.82 + pulse * 0.16;
+                arcReactor.userData.innerRotor.rotation.z = -time * speed * (1.6 + liveVoice);
+                const energy = pulse * 0.35 + liveVoice;
+                arcReactor.scale.setScalar(0.52 + pulse * 0.006 + liveVoice * 0.075);
+                if (reactorCore) reactorCore.material.opacity = Math.min(1, 0.78 + pulse * 0.08 + liveVoice * 0.2);
                 if (reactorGlow) reactorGlow.material.opacity =
-                    0.16 + pulse * (currentMode === "thinking" ? 0.25 : 0.13);
+                    Math.min(0.72, 0.12 + pulse * (currentMode === "thinking" ? 0.25 : 0.13) + liveVoice * 0.48);
+                if (reactorGlow) reactorGlow.scale.setScalar(1 + energy * 0.42);
             }
 
             scanPlane.position.y =
