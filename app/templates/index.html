@@ -1021,6 +1021,7 @@
 
     </style>
 
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/jarvis.css') }}">
 </head>
 
 <body>
@@ -1124,6 +1125,31 @@
         <!-- =================================
              CHAT MESSAGES
         ================================== -->
+
+
+        <section class="jarvis-stage" aria-label="JARVIS assistant visualization">
+            <div class="jarvis-grid"></div>
+            <div class="jarvis-hud jarvis-hud-left">
+                <span class="hud-kicker">PERSONAL AI SYSTEM</span>
+                <strong id="jarvis-mode-label">SYSTEM STANDBY</strong>
+                <span class="hud-line"><i></i> NEURAL CORE <b>ONLINE</b></span>
+                <span class="hud-line"><i></i> GROQ LINK <b>CONNECTED</b></span>
+                <span class="hud-line"><i></i> VOICE INPUT <b id="jarvis-voice-indicator">READY</b></span>
+            </div>
+            <div class="jarvis-core-wrap">
+                <div class="jarvis-orbit orbit-one"></div><div class="jarvis-orbit orbit-two"></div><div class="jarvis-orbit orbit-three"></div>
+                <div class="jarvis-core-glow"></div>
+                <canvas id="jarvis-core" aria-label="Animated 3D holographic core"></canvas>
+                <div class="jarvis-core-caption"><span>J.A.R.V.I.S.</span><small>JUST A RATHER VERY INTELLIGENT SYSTEM</small></div>
+            </div>
+            <div class="jarvis-hud jarvis-hud-right">
+                <span class="hud-kicker">LIVE DIAGNOSTICS</span><strong id="jarvis-clock">00:00:00</strong>
+                <span class="hud-line"><i></i> RESPONSE ENGINE <b>ACTIVE</b></span>
+                <span class="hud-line"><i></i> MEMORY BUFFER <b>READY</b></span>
+                <div class="jarvis-equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="jarvis-stage-status"><span class="status-pulse"></span><span id="jarvis-stage-status">AWAITING YOUR COMMAND</span></div>
+        </section>
 
         <section
             id="messages"
@@ -1268,6 +1294,8 @@
      JAVASCRIPT LIBRARIES
 ========================================== -->
 
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="{{ url_for('static', filename='js/jarvis-visual.js') }}"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
