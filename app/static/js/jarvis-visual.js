@@ -1,11 +1,11 @@
 "use strict";
 (() => {
- const stage=document.querySelector(".jarvis-stage"),canvas=document.getElementById("jarvis-core");
+ const stage=document.querySelector(".interface"),canvas=document.getElementById("jarvis-core");
  if(!stage||!canvas)return;
- const modeLabel=document.getElementById("jarvis-mode-label"),stageStatus=document.getElementById("jarvis-stage-status"),voiceIndicator=document.getElementById("jarvis-voice-indicator"),clock=document.getElementById("jarvis-clock");
+ const modeLabel=document.getElementById("jarvis-mode-label"),stageStatus=document.getElementById("jarvis-stage-status"),voiceIndicator=document.getElementById("jarvis-voice-indicator"),clock=document.getElementById("jarvis-clock"),sideClock=document.getElementById("jarvis-side-clock");
  const labels={idle:["SYSTEM STANDBY","AWAITING YOUR COMMAND"],listening:["VOICE INPUT ACTIVE","LISTENING FOR COMMAND"],thinking:["PROCESSING REQUEST","ANALYZING YOUR INPUT"],speaking:["JARVIS RESPONDING","TRANSMITTING VOICE RESPONSE"]};
  window.jarvisSetMode=(mode)=>{const safe=labels[mode]?mode:"idle";stage.dataset.mode=safe;if(modeLabel)modeLabel.textContent=labels[safe][0];if(stageStatus)stageStatus.textContent=labels[safe][1];if(voiceIndicator)voiceIndicator.textContent=safe==="listening"?"LISTENING":safe==="speaking"?"OUTPUT ACTIVE":"READY";};
- const updateClock=()=>{if(clock)clock.textContent=new Date().toLocaleTimeString("en-GB",{hour12:false});};updateClock();setInterval(updateClock,1000);
+ const updateClock=()=>{const now=new Date().toLocaleTimeString("en-GB",{hour12:false});if(clock)clock.textContent=now;if(sideClock)sideClock.textContent=now;};updateClock();setInterval(updateClock,1000);
  if(!window.THREE){canvas.hidden=true;return;}
  const T=window.THREE;let renderer,scene,camera,core,wire,inner,ringA,ringB,particles,frame;
  try{
