@@ -124,8 +124,8 @@
             audioPlayer.onended = () => {
                 URL.revokeObjectURL(audioUrl);
                 isSpeaking = false;
-                if (window.jarvisSetMode) window.jarvisSetMode(wakeEnabled ? "listening" : "idle");
                 setStatus(wakeEnabled ? "Jarvis is listening" : "Voice ready");
+                if (window.jarvisSetMode) window.jarvisSetMode(wakeEnabled ? "listening" : "idle");
                 restartRecognition();
             };
             audioPlayer.onerror = () => {
