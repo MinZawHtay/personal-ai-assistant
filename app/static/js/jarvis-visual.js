@@ -16,6 +16,8 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
     const clock = document.getElementById("jarvis-clock");
     const sideClock = document.getElementById("jarvis-side-clock");
 
+    let currentMode = "idle";
+
     const labels = {
         idle: ["MARK 85 / STANDBY", "SUIT DIAGNOSTICS READY"],
         listening: ["VOICE INPUT ACTIVE", "LISTENING FOR COMMAND"],
@@ -26,6 +28,7 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
     window.jarvisSetMode = (mode) => {
         const safe = labels[mode] ? mode : "idle";
 
+        currentMode = safe;
         stage.dataset.mode = safe;
 
         if (modeLabel) modeLabel.textContent = labels[safe][0];
@@ -374,31 +377,78 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
 
             const time = t * 0.001;
 
+            // Calm, state-aware Mark 85 motion. The suit remains the visual focus;
+            // each interaction state changes its movement without replacing the model.
+            const pulse = Math.sin(time * (
+                currentMode === "speaking" ? 3.2 :
+                currentMode === "listening" ? 1.8 : 1.05
+            ));
+
             if (suit) {
-                // Smooth, continuous 360-degree rotation (about 18 seconds per turn).
-                suit.rotation.y = time * 0.35;
+                let targetYaw;
 
-                // Gentle floating while keeping the suit slightly raised above the platform center.
-                suit.position.y = 0.30 + Math.sin(time * 0.8) * 0.035;
+                if (currentMode === "thinking") {
+                    // Deliberate diagnostic turn while JARVIS processes a request.
+                    targetYaw = time * 0.42;
+                } else if (currentMode === "listening") {
+                    // Small attentive movement, as though the suit is focused on input.
+                    targetYaw = Math.sin(time * 0.65) * 0.16;
+                } else if (currentMode === "speaking") {
+                    // Gentle emphasis while delivering a response.
+                    targetYaw = Math.sin(time * 1.15) * 0.10;
+                } else {
+                    // Quiet standby: a restrained, almost imperceptible idle sway.
+                    targetYaw = Math.sin(time * 0.24) * 0.055;
+                }
 
-                // Very subtle holographic tilt.
-                suit.rotation.x = Math.sin(time * 0.5) * 0.012;
+                suit.rotation.y += (targetYaw - suit.rotation.y) * 0.025;
+
+                const bobAmount = currentMode === "listening" ? 0.018 : 0.026;
+                suit.position.y = 0.30 + Math.sin(time * (
+                    currentMode === "speaking" ? 1.6 : 0.72
+                )) * bobAmount;
+
+                suit.rotation.x = Math.sin(time * 0.38) * (
+                    currentMode === "thinking" ? 0.025 : 0.009
+                );
+
+                const scalePulse = currentMode === "speaking"
+                    ? 1 + Math.max(0, pulse) * 0.012
+                    : currentMode === "listening"
+                        ? 1 + Math.max(0, pulse) * 0.006
+                        : 1 + Math.sin(time * 0.7) * 0.003;
+
+                suit.scale.setScalar(scalePulse);
 
                 suit.traverse((node) => {
                     if (node.isLineSegments && node.material) {
-                        node.material.opacity =
-                            0.32 + Math.sin(time * 2.3) * 0.12;
+                        const baseOpacity = currentMode === "thinking" ? 0.58 :
+                            currentMode === "listening" ? 0.52 :
+                            currentMode === "speaking" ? 0.62 : 0.38;
+                        const variation = currentMode === "idle" ? 0.035 : 0.075;
+                        node.material.opacity = baseOpacity + pulse * variation;
                     }
                 });
             }
 
-            scanRing.rotation.z = time * 0.12;
+            const scanSpeed = currentMode === "thinking" ? 0.95 :
+                currentMode === "listening" ? 0.28 :
+                currentMode === "speaking" ? 0.55 : 0.12;
 
-            scanPlane.position.y =
-                -1.9 + ((time * 0.42) % 3.7);
+            scanRing.rotation.z = time * scanSpeed;
+            scanRing.material.opacity = currentMode === "thinking"
+                ? 0.78 + Math.sin(time * 2.4) * 0.12
+                : 0.42 + Math.sin(time * 0.8) * 0.08;
 
-            scanPlane.material.opacity =
-                0.045 + Math.sin(time * 3) * 0.02;
+            const planeSpeed = currentMode === "thinking" ? 0.9 :
+                currentMode === "listening" ? 0.24 : 0.12;
+
+            scanPlane.position.y = -1.9 + ((time * planeSpeed) % 3.7);
+            scanPlane.material.opacity = currentMode === "thinking"
+                ? 0.09 + Math.sin(time * 2.4) * 0.025
+                : currentMode === "speaking"
+                    ? 0.07 + Math.max(0, pulse) * 0.025
+                    : 0.035 + Math.sin(time * 0.8) * 0.012;
 
             renderer.render(scene, camera);
         };
