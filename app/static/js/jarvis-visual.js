@@ -269,10 +269,10 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                         throw new Error("No mesh objects found in GLB");
                     }
 
-                    // Keep the suit centered while moving its pivot right and down.
+                    // Keep the suit centered directly above the hologram platform ring.
                     // Rotating the pivot prevents the model from orbiting around the scene origin.
                     suit = new THREE.Group();
-                    suit.position.set(0.45, -0.25, 0);
+                    suit.position.set(0, 0.12, 0);
                     suit.add(model);
                     platform.add(suit);
 
@@ -378,8 +378,8 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                 // Smooth, continuous 360-degree rotation (about 18 seconds per turn).
                 suit.rotation.y = time * 0.35;
 
-                // Gentle floating while preserving the downward offset.
-                suit.position.y = -0.25 + Math.sin(time * 0.8) * 0.035;
+                // Gentle floating while keeping the suit slightly raised above the platform center.
+                suit.position.y = 0.12 + Math.sin(time * 0.8) * 0.035;
 
                 // Very subtle holographic tilt.
                 suit.rotation.x = Math.sin(time * 0.5) * 0.012;
