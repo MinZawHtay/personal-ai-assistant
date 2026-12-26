@@ -59,7 +59,7 @@ class DesktopService:
     @classmethod
     def _parse_application_request(cls, message):
         match = re.fullmatch(
-            r"(?:please\\s+)?(open|launch|start|close|quit|exit)\\s+(?:the\\s+)?(.+?)(?:\\s+software|\\s+application|\\s+app)?",
+            r"(?:please\s+)?(open|launch|start|close|quit|exit)\s+(?:the\s+)?(.+?)(?:\s+software|\s+application|\s+app)?",
             message.strip().lower(),
         )
         if not match:
