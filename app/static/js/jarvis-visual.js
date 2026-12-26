@@ -339,6 +339,7 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
                     const reactorOuterRotor = makeReactorRing(0.68, 0.045, reactorCyan, 0.09);
                     makeReactorRing(0.53, 0.075, reactorDark, 0.13);
                     const reactorInnerRotor = makeReactorRing(0.40, 0.035, reactorMetal, 0.18);
+                    const reactorMiddleRotor = makeReactorRing(0.53, 0.022, reactorCyan, 0.16);
                     makeReactorRing(0.29, 0.045, reactorCyan, 0.22);
 
                     const reactorHousing = new THREE.Mesh(
@@ -379,6 +380,7 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
 
                     arcReactor.userData.outerRotor = reactorOuterRotor;
                     arcReactor.userData.innerRotor = reactorInnerRotor;
+                    arcReactor.userData.middleRotor = reactorMiddleRotor;
 
                     // CAMERA FIT: preserve the Mark 85 suit framing.
                     const scaledRadius = sphere.radius * scaleFactor;
@@ -521,22 +523,30 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
             window.jarvisVisualVoiceLevel = (window.jarvisVisualVoiceLevel || 0) * 0.68 + voiceLevel * 0.32;
 
             if (arcReactor) {
-                const pulseSpeed = currentMode === "speaking" ? 3.2 :
-                    currentMode === "thinking" ? 2.5 :
-                    currentMode === "listening" ? 1.8 : 0.9;
-                const pulse = (Math.sin(time * pulseSpeed) + 1) * 0.5;
-                const liveVoice = currentMode === "speaking" ? window.jarvisVisualVoiceLevel : 0;
-                const speed = currentMode === "thinking" ? 1.4 :
-                    currentMode === "speaking" ? 0.95 + liveVoice * 1.8 :
-                    currentMode === "listening" ? 0.55 : 0.18;
-                arcReactor.userData.outerRotor.rotation.z = time * speed;
-                arcReactor.userData.innerRotor.rotation.z = -time * speed * (1.6 + liveVoice);
-                const energy = pulse * 0.35 + liveVoice;
+                // Mechanical concentric rings rotate continuously in opposite directions.
+                const speaking = currentMode === "speaking";
+                const thinking = currentMode === "thinking";
+                const listening = currentMode === "listening";
+                const liveVoice = speaking ? (window.jarvisVisualVoiceLevel || 0) : 0;
+                const baseSpeed = thinking ? 1.65 : speaking ? 1.05 : listening ? 0.72 : 0.38;
+                const rotationBoost = liveVoice * 2.4;
+
+                arcReactor.rotation.z = time * (baseSpeed * 0.16);
+                arcReactor.userData.outerRotor.rotation.z = time * (baseSpeed + rotationBoost);
+                arcReactor.userData.innerRotor.rotation.z = -time * (baseSpeed * 1.55 + rotationBoost * 0.7);
+
+                // Independent counter-rotating energy rings add the layered Iron Man reactor effect.
+                if (arcReactor.userData.middleRotor) {
+                    arcReactor.userData.middleRotor.rotation.z = -time * (baseSpeed * 0.72 + rotationBoost * 0.35);
+                }
+                const pulse = (Math.sin(time * (speaking ? 4.8 : thinking ? 3.1 : 1.5)) + 1) * 0.5;
+                const energy = Math.min(1, pulse * 0.22 + liveVoice);
                 arcReactor.scale.setScalar(0.52 + pulse * 0.006 + liveVoice * 0.075);
                 if (reactorCore) reactorCore.material.opacity = Math.min(1, 0.78 + pulse * 0.08 + liveVoice * 0.2);
-                if (reactorGlow) reactorGlow.material.opacity =
-                    Math.min(0.72, 0.12 + pulse * (currentMode === "thinking" ? 0.25 : 0.13) + liveVoice * 0.48);
-                if (reactorGlow) reactorGlow.scale.setScalar(1 + energy * 0.42);
+                if (reactorGlow) {
+                    reactorGlow.material.opacity = Math.min(0.78, 0.12 + pulse * (thinking ? 0.25 : 0.13) + liveVoice * 0.48);
+                    reactorGlow.scale.setScalar(1 + energy * 0.5);
+                }
             }
 
             scanPlane.position.y =
