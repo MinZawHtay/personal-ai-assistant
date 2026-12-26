@@ -1,10 +1,13 @@
+
 "use strict";
 
 import * as THREE from "/static/vendor/three/build/three.module.js";
+import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader.js";
 
 (() => {
     const stage = document.querySelector(".interface");
     const canvas = document.getElementById("jarvis-core");
+
     if (!stage || !canvas) return;
 
     const modeLabel = document.getElementById("jarvis-mode-label");
@@ -15,7 +18,7 @@ import * as THREE from "/static/vendor/three/build/three.module.js";
 
     let currentMode = "idle";
     const labels = {
-        idle: ["ARC REACTOR / STANDBY", "CORE ENERGY STABLE"],
+        idle: ["MARK 85 / STANDBY", "ARC REACTOR ONLINE"],
         listening: ["VOICE INPUT ACTIVE", "LISTENING FOR COMMAND"],
         thinking: ["PROCESSING REQUEST", "ANALYZING YOUR INPUT"],
         speaking: ["JARVIS RESPONDING", "TRANSMITTING VOICE RESPONSE"]
@@ -23,10 +26,13 @@ import * as THREE from "/static/vendor/three/build/three.module.js";
 
     window.jarvisSetMode = (mode) => {
         const safe = labels[mode] ? mode : "idle";
+
         currentMode = safe;
         stage.dataset.mode = safe;
+
         if (modeLabel) modeLabel.textContent = labels[safe][0];
         if (stageStatus) stageStatus.textContent = labels[safe][1];
+
         if (voiceIndicator) {
             voiceIndicator.textContent =
                 safe === "listening" ? "LISTENING" :
@@ -34,255 +40,526 @@ import * as THREE from "/static/vendor/three/build/three.module.js";
         }
     };
 
+    // CLOCK
     const updateClock = () => {
-        const now = new Date().toLocaleTimeString("en-GB", { hour12: false });
+        const now = new Date().toLocaleTimeString("en-GB", {
+            hour12: false
+        });
+
         if (clock) clock.textContent = now;
         if (sideClock) sideClock.textContent = now;
     };
+
     updateClock();
     setInterval(updateClock, 1000);
 
     let renderer;
     let scene;
     let camera;
-    let reactor;
+    let suit;
+    let scanPlane;
+    let scanRing;
+    let arcReactor;
     let reactorCore;
-    let innerRotor;
-    let outerRotor;
-    let energyGlow;
+    let reactorGlow;
     let frame;
 
     try {
-        renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        renderer.setSize(Math.max(1, canvas.clientWidth), Math.max(1, canvas.clientHeight), false);
+        // RENDERER
+        renderer = new THREE.WebGLRenderer({
+            canvas,
+            alpha: true,
+            antialias: true
+        });
+
+        renderer.setPixelRatio(
+            Math.min(window.devicePixelRatio || 1, 2)
+        );
+
+        renderer.setSize(
+            Math.max(1, canvas.clientWidth),
+            Math.max(1, canvas.clientHeight),
+            false
+        );
+
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.25;
+        renderer.toneMappingExposure = 1.15;
 
+        // SCENE
         scene = new THREE.Scene();
-        camera = new THREE.PerspectiveCamera(34, 1, 0.05, 100);
-        camera.position.set(0, 0, 8.2);
 
-        scene.add(new THREE.HemisphereLight(0xd8faff, 0x10283a, 2.1));
-        scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+        camera = new THREE.PerspectiveCamera(34, 1, 0.05, 200);
+        camera.position.set(0, 0, 10);
 
-        const keyLight = new THREE.PointLight(0x6beeff, 7, 16);
-        keyLight.position.set(0, 0, 3);
+        // LIGHTING
+        scene.add(
+            new THREE.HemisphereLight(
+                0xd8faff,
+                0x142b40,
+                2.0
+            )
+        );
+
+        scene.add(new THREE.AmbientLight(0xffffff, 1.1));
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 3.0);
+        keyLight.position.set(4, 6, 8);
         scene.add(keyLight);
 
-        const rimLight = new THREE.PointLight(0x168dff, 5, 14);
-        rimLight.position.set(-3, 1, -2);
+        const fillLight = new THREE.DirectionalLight(0x38dfff, 2.2);
+        fillLight.position.set(-5, 2, 4);
+        scene.add(fillLight);
+
+        const rimLight = new THREE.PointLight(0x13dfff, 5, 20);
+        rimLight.position.set(-3, 1, -4);
         scene.add(rimLight);
 
-        reactor = new THREE.Group();
-        scene.add(reactor);
+        // PLATFORM
+        const platform = new THREE.Group();
+        scene.add(platform);
 
-        const metal = new THREE.MeshStandardMaterial({
-            color: 0x829aa8, metalness: 0.92, roughness: 0.24
-        });
-        const darkMetal = new THREE.MeshStandardMaterial({
-            color: 0x142d3b, metalness: 0.88, roughness: 0.3
-        });
-        const cyanMetal = new THREE.MeshStandardMaterial({
-            color: 0x42dfff, emissive: 0x087d9e, emissiveIntensity: 1.2,
-            metalness: 0.65, roughness: 0.2
-        });
-        const glowMaterial = new THREE.MeshBasicMaterial({
-            color: 0x8ff8ff, transparent: true, opacity: 0.94
-        });
-
-        const addRing = (radius, tube, material, z, segments = 160) => {
-            const mesh = new THREE.Mesh(
-                new THREE.TorusGeometry(radius, tube, 12, segments), material
-            );
-            mesh.position.z = z;
-            reactor.add(mesh);
-            return mesh;
-        };
-
-        // Layered titanium housing and illuminated concentric coils.
-        addRing(1.48, 0.105, darkMetal, -0.12);
-        addRing(1.39, 0.045, metal, 0.02);
-        outerRotor = addRing(1.27, 0.035, cyanMetal, 0.10);
-        addRing(1.12, 0.075, darkMetal, 0.13);
-        addRing(1.00, 0.025, metal, 0.20);
-        innerRotor = addRing(0.84, 0.035, cyanMetal, 0.25);
-        addRing(0.69, 0.055, darkMetal, 0.29);
-
-        // Recessed reactor body.
-        const housing = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.99, 1.08, 0.28, 96),
-            darkMetal
-        );
-        housing.rotation.x = Math.PI / 2;
-        housing.position.z = -0.02;
-        reactor.add(housing);
-
-        // Central luminous energy chamber.
-        const chamber = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.59, 0.67, 0.20, 96),
-            cyanMetal
-        );
-        chamber.rotation.x = Math.PI / 2;
-        chamber.position.z = 0.22;
-        reactor.add(chamber);
-
-        reactorCore = new THREE.Mesh(
-            new THREE.CircleGeometry(0.49, 96),
-            glowMaterial
-        );
-        reactorCore.position.z = 0.36;
-        reactor.add(reactorCore);
-
-        energyGlow = new THREE.Mesh(
-            new THREE.CircleGeometry(0.66, 96),
+        scanRing = new THREE.Mesh(
+            new THREE.TorusGeometry(1.3, 0.009, 8, 128),
             new THREE.MeshBasicMaterial({
-                color: 0x18cfff, transparent: true, opacity: 0.18,
-                blending: THREE.AdditiveBlending, depthWrite: false
+                color: 0x37e8ff,
+                transparent: true,
+                opacity: 0.55
             })
         );
-        energyGlow.position.z = 0.31;
-        reactor.add(energyGlow);
 
-        // Radial induction coils around the inner chamber.
-        const coilGeometry = new THREE.CylinderGeometry(0.055, 0.055, 0.34, 16);
-        for (let i = 0; i < 12; i++) {
-            const angle = (i / 12) * Math.PI * 2;
-            const coil = new THREE.Mesh(coilGeometry, i % 2 ? metal : cyanMetal);
-            coil.rotation.z = angle;
-            coil.position.set(Math.cos(angle) * 1.10, Math.sin(angle) * 1.10, 0.18);
-            reactor.add(coil);
+        scanRing.rotation.x = Math.PI / 2;
+        scanRing.position.y = -1.9;
+        platform.add(scanRing);
 
-            const pin = new THREE.Mesh(
-                new THREE.SphereGeometry(0.055, 16, 12),
-                glowMaterial
-            );
-            pin.position.set(Math.cos(angle) * 0.72, Math.sin(angle) * 0.72, 0.39);
-            reactor.add(pin);
-        }
-
-        // Three structural braces give the core its recognisable reactor geometry.
-        const braceMaterial = new THREE.MeshStandardMaterial({
-            color: 0x9ab6c2, metalness: 0.9, roughness: 0.22,
-            emissive: 0x063d50, emissiveIntensity: 0.35
-        });
-        for (let i = 0; i < 3; i++) {
-            const angle = (i / 3) * Math.PI * 2 - Math.PI / 2;
-            const brace = new THREE.Mesh(
-                new THREE.BoxGeometry(0.10, 0.48, 0.10), braceMaterial
-            );
-            brace.position.set(Math.cos(angle) * 0.48, Math.sin(angle) * 0.48, 0.43);
-            brace.rotation.z = angle + Math.PI / 2;
-            reactor.add(brace);
-        }
-
-        // Fine outer detailing.
-        for (let i = 0; i < 48; i++) {
-            const angle = (i / 48) * Math.PI * 2;
-            const tick = new THREE.Mesh(
-                new THREE.BoxGeometry(i % 4 === 0 ? 0.075 : 0.035, 0.012, 0.025),
-                i % 4 === 0 ? cyanMetal : metal
-            );
-            tick.position.set(Math.cos(angle) * 1.58, Math.sin(angle) * 1.58, 0.02);
-            tick.rotation.z = angle;
-            reactor.add(tick);
-        }
-
-        const halo = new THREE.Mesh(
-            new THREE.TorusGeometry(1.78, 0.012, 8, 180),
-            new THREE.MeshBasicMaterial({ color: 0x43dfff, transparent: true, opacity: 0.5 })
+        const ring2 = new THREE.Mesh(
+            new THREE.TorusGeometry(1.08, 0.006, 8, 128),
+            new THREE.MeshBasicMaterial({
+                color: 0x1689b5,
+                transparent: true,
+                opacity: 0.5
+            })
         );
-        halo.position.z = -0.2;
-        reactor.add(halo);
 
-        if (modeLabel) modeLabel.textContent = "ARC REACTOR / ONLINE";
-        if (stageStatus) stageStatus.textContent = "ENERGY CORE INITIALIZED";
+        ring2.rotation.x = Math.PI / 2;
+        ring2.position.y = -1.9;
+        platform.add(ring2);
 
+        scanPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(3.6, 3.6),
+            new THREE.MeshBasicMaterial({
+                color: 0x42eaff,
+                transparent: true,
+                opacity: 0.08,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            })
+        );
+
+        scanPlane.rotation.x = -Math.PI / 2;
+        scanPlane.position.y = -1.9;
+        platform.add(scanPlane);
+
+        // LOAD MARK 85
+        if (stageStatus) {
+            stageStatus.textContent = "LOADING MARK 85 SUIT...";
+        }
+
+        const loader = new GLTFLoader();
+
+        loader.load(
+            "/static/models/iron_man_mark_85.glb",
+
+            (gltf) => {
+                try {
+                    const model = gltf.scene;
+
+                    model.updateMatrixWorld(true);
+
+                    // MODEL BOUNDS
+                    const bounds = new THREE.Box3().setFromObject(model);
+
+                    if (bounds.isEmpty()) {
+                        throw new Error("GLB has no visible mesh geometry");
+                    }
+
+                    const center = bounds.getCenter(new THREE.Vector3());
+                    const size = bounds.getSize(new THREE.Vector3());
+                    const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+
+                    const maxDimension = Math.max(
+                        size.x,
+                        size.y,
+                        size.z
+                    );
+
+                    if (!Number.isFinite(maxDimension) || maxDimension <= 0) {
+                        throw new Error("Invalid model dimensions");
+                    }
+
+                    // SCALE MODEL TO A CONSISTENT SIZE
+                    const targetSize = 3.8;
+                    const scaleFactor = targetSize / maxDimension;
+
+                    model.scale.setScalar(scaleFactor);
+
+                    // Object3D.position is NOT multiplied by its own scale.
+                    // Apply the scaled negative bounds center so the suit
+                    // is centered in world space instead of being pushed
+                    // roughly 1,151 units below the camera.
+                    model.position.copy(center).multiplyScalar(-scaleFactor);
+                    model.updateMatrixWorld(true);
+
+                    // HOLOGRAPHIC MATERIALS
+                    let meshCount = 0;
+
+                    model.traverse((node) => {
+                        if (!node.isMesh) return;
+
+                        meshCount++;
+
+                        node.visible = true;
+                        node.frustumCulled = false;
+                        node.castShadow = false;
+                        node.receiveShadow = false;
+
+                        const materials = Array.isArray(node.material)
+                            ? node.material
+                            : [node.material];
+
+                        const updatedMaterials = materials.map((source) => {
+                            const mat = source.clone();
+
+                            mat.transparent = true;
+                            mat.opacity = 0.96;
+                            mat.depthWrite = true;
+
+                            if ("emissive" in mat) {
+                                mat.emissive = new THREE.Color(0x073746);
+                                mat.emissiveIntensity = 0.22;
+                            }
+
+                            mat.needsUpdate = true;
+
+                            return mat;
+                        });
+
+                        node.material = Array.isArray(node.material)
+                            ? updatedMaterials
+                            : updatedMaterials[0];
+
+                        // CYAN HOLOGRAM EDGES
+                        const edgeGeometry = new THREE.EdgesGeometry(
+                            node.geometry,
+                            35
+                        );
+
+                        const edgeMaterial = new THREE.LineBasicMaterial({
+                            color: 0x55edff,
+                            transparent: true,
+                            opacity: 0.42,
+                            depthWrite: false
+                        });
+
+                        const edge = new THREE.LineSegments(
+                            edgeGeometry,
+                            edgeMaterial
+                        );
+
+                        edge.renderOrder = 2;
+                        node.add(edge);
+                    });
+
+                    if (meshCount === 0) {
+                        throw new Error("No mesh objects found in GLB");
+                    }
+
+                    // Keep the suit centered directly above the hologram platform ring.
+                    // Rotating the pivot prevents the model from orbiting around the scene origin.
+                    suit = new THREE.Group();
+                    suit.position.set(0, 0.12, 0);
+                    suit.add(model);
+
+                    // Chest-mounted J.A.R.V.I.S. Arc Reactor, attached to the Mark 85 suit.
+                    arcReactor = new THREE.Group();
+                    arcReactor.position.set(0, 0.48, 0.34);
+                    arcReactor.scale.setScalar(0.30);
+                    suit.add(arcReactor);
+
+                    const reactorMetal = new THREE.MeshStandardMaterial({
+                        color: 0x829eaa, metalness: 0.94, roughness: 0.2
+                    });
+                    const reactorDark = new THREE.MeshStandardMaterial({
+                        color: 0x102b39, metalness: 0.9, roughness: 0.24
+                    });
+                    const reactorCyan = new THREE.MeshStandardMaterial({
+                        color: 0x55eaff, emissive: 0x0aa9d0,
+                        emissiveIntensity: 1.7, metalness: 0.55, roughness: 0.18
+                    });
+                    const reactorLight = new THREE.MeshBasicMaterial({
+                        color: 0xa8fbff, transparent: true, opacity: 0.96
+                    });
+                    const makeReactorRing = (radius, tube, material, z) => {
+                        const ring = new THREE.Mesh(
+                            new THREE.TorusGeometry(radius, tube, 10, 96),
+                            material
+                        );
+                        ring.position.z = z;
+                        arcReactor.add(ring);
+                        return ring;
+                    };
+                    makeReactorRing(0.92, 0.13, reactorDark, -0.04);
+                    makeReactorRing(0.80, 0.055, reactorMetal, 0.04);
+                    const reactorOuterRotor = makeReactorRing(0.68, 0.045, reactorCyan, 0.09);
+                    makeReactorRing(0.53, 0.075, reactorDark, 0.13);
+                    const reactorInnerRotor = makeReactorRing(0.40, 0.035, reactorMetal, 0.18);
+                    makeReactorRing(0.29, 0.045, reactorCyan, 0.22);
+
+                    const reactorHousing = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.59, 0.66, 0.18, 64),
+                        reactorDark
+                    );
+                    reactorHousing.rotation.x = Math.PI / 2;
+                    reactorHousing.position.z = 0.02;
+                    arcReactor.add(reactorHousing);
+
+                    reactorCore = new THREE.Mesh(
+                        new THREE.CircleGeometry(0.27, 64),
+                        reactorLight
+                    );
+                    reactorCore.position.z = 0.27;
+                    arcReactor.add(reactorCore);
+
+                    reactorGlow = new THREE.Mesh(
+                        new THREE.CircleGeometry(0.38, 64),
+                        new THREE.MeshBasicMaterial({
+                            color: 0x18cfff, transparent: true, opacity: 0.25,
+                            blending: THREE.AdditiveBlending, depthWrite: false
+                        })
+                    );
+                    reactorGlow.position.z = 0.24;
+                    arcReactor.add(reactorGlow);
+
+                    for (let i = 0; i < 10; i++) {
+                        const a = (i / 10) * Math.PI * 2;
+                        const coil = new THREE.Mesh(
+                            new THREE.BoxGeometry(0.07, 0.22, 0.08),
+                            i % 2 ? reactorMetal : reactorCyan
+                        );
+                        coil.position.set(Math.cos(a) * 0.59, Math.sin(a) * 0.59, 0.15);
+                        coil.rotation.z = a;
+                        arcReactor.add(coil);
+                    }
+
+                    arcReactor.userData.outerRotor = reactorOuterRotor;
+                    arcReactor.userData.innerRotor = reactorInnerRotor;
+                    platform.add(suit);
+
+                    // CAMERA FIT TO SCALED MODEL
+                    const scaledRadius = sphere.radius * scaleFactor;
+
+                    const verticalHalfFov = THREE.MathUtils.degToRad(
+                        camera.fov / 2
+                    );
+
+                    const horizontalHalfFov = Math.atan(
+                        Math.tan(verticalHalfFov) * camera.aspect
+                    );
+
+                    const limitingHalfFov = Math.max(
+                        0.01,
+                        Math.min(verticalHalfFov, horizontalHalfFov)
+                    );
+
+                    const distance =
+                        (scaledRadius / Math.sin(limitingHalfFov)) * 1.18;
+
+                    camera.position.set(0, 0, Math.max(4, distance));
+                    camera.lookAt(0, 0, 0);
+                    camera.updateProjectionMatrix();
+
+                    console.log("JARVIS MARK 85 LOADED", {
+                        meshCount,
+                        originalDimensions: size.toArray(),
+                        originalRadius: sphere.radius,
+                        scaleFactor,
+                        scaledRadius,
+                        cameraDistance: distance,
+                        modelPosition: model.position.toArray()
+                    });
+
+                    if (modeLabel) {
+                        modeLabel.textContent = "MARK 85 / ONLINE";
+                    }
+
+                    if (stageStatus) {
+                        stageStatus.textContent = "HOLOGRAM MODEL LOADED";
+                    }
+
+                } catch (error) {
+                    console.error("JARVIS model setup failed:", error);
+
+                    if (stageStatus) {
+                        stageStatus.textContent = "MODEL SETUP FAILED";
+                    }
+                }
+            },
+
+            (progress) => {
+                if (progress.total && stageStatus) {
+                    const percent = Math.round(
+                        (progress.loaded / progress.total) * 100
+                    );
+
+                    stageStatus.textContent = `LOADING SUIT ${percent}%`;
+                }
+            },
+
+            (error) => {
+                console.error("JARVIS Mark 85 GLB failed:", error);
+
+                if (stageStatus) {
+                    stageStatus.textContent = "MODEL LOAD FAILED";
+                }
+
+                if (modeLabel) {
+                    modeLabel.textContent = "MARK 85 / OFFLINE";
+                }
+            }
+        );
+
+        // RESPONSIVE CANVAS
         const resize = () => {
             const width = Math.max(1, canvas.clientWidth);
             const height = Math.max(1, canvas.clientHeight);
+
             renderer.setSize(width, height, false);
+
             camera.aspect = width / height;
             camera.updateProjectionMatrix();
         };
+
         if (window.ResizeObserver) {
             new ResizeObserver(resize).observe(canvas.parentElement);
         } else {
             window.addEventListener("resize", resize);
         }
+
         resize();
 
+        // ANIMATION LOOP
         const tick = (t) => {
             frame = requestAnimationFrame(tick);
+
             const time = t * 0.001;
 
-            const pulseRate = currentMode === "speaking" ? 3.1 :
-                currentMode === "listening" ? 1.8 :
-                currentMode === "thinking" ? 2.4 : 0.85;
-            const pulse = (Math.sin(time * pulseRate) + 1) * 0.5;
+            if (suit) {
+                // Smooth, continuous 360-degree rotation (about 18 seconds per turn).
+                suit.rotation.y = time * 0.35;
 
-            // The reactor remains calm at rest, then reacts distinctly to each state.
-            reactor.rotation.z += (
-                (currentMode === "thinking" ? 0.34 :
-                    currentMode === "listening" ? 0.10 :
-                    currentMode === "speaking" ? 0.20 : 0.025) * 0.016
-            );
-            innerRotor.rotation.z = -time * (
-                currentMode === "thinking" ? 0.85 :
-                currentMode === "listening" ? 0.28 :
-                currentMode === "speaking" ? 0.55 : 0.08
-            );
-            outerRotor.rotation.z = time * (
-                currentMode === "thinking" ? 0.55 :
-                currentMode === "listening" ? 0.16 :
-                currentMode === "speaking" ? 0.35 : 0.045
-            );
+                // Gentle floating while keeping the suit slightly raised above the platform center.
+                suit.position.y = 0.12 + Math.sin(time * 0.8) * 0.035;
 
-            const breathe = currentMode === "speaking" ? 0.035 :
-                currentMode === "listening" ? 0.018 : 0.012;
-            reactor.scale.setScalar(1 + pulse * breathe);
-            reactor.position.y = Math.sin(time * 0.65) * 0.035;
+                // Very subtle holographic tilt.
+                suit.rotation.x = Math.sin(time * 0.5) * 0.012;
 
-            reactorCore.material.opacity = currentMode === "idle"
-                ? 0.78 + pulse * 0.12
-                : 0.82 + pulse * 0.18;
-            energyGlow.material.opacity = currentMode === "thinking"
-                ? 0.22 + pulse * 0.18
-                : currentMode === "speaking"
-                    ? 0.20 + pulse * 0.16
-                    : 0.13 + pulse * 0.08;
-            keyLight.intensity = 5.5 + pulse * (
-                currentMode === "idle" ? 1.5 : 4.0
-            );
+                suit.traverse((node) => {
+                    if (node.isLineSegments && node.material) {
+                        node.material.opacity =
+                            0.32 + Math.sin(time * 2.3) * 0.12;
+                    }
+                });
+            }
+
+            scanRing.rotation.z = time * 0.12;
+
+            if (arcReactor) {
+                const pulseSpeed = currentMode === "speaking" ? 3.2 :
+                    currentMode === "thinking" ? 2.5 :
+                    currentMode === "listening" ? 1.8 : 0.9;
+                const pulse = (Math.sin(time * pulseSpeed) + 1) * 0.5;
+                const speed = currentMode === "thinking" ? 1.4 :
+                    currentMode === "speaking" ? 0.95 :
+                    currentMode === "listening" ? 0.55 : 0.18;
+                arcReactor.userData.outerRotor.rotation.z = time * speed;
+                arcReactor.userData.innerRotor.rotation.z = -time * speed * 1.6;
+                arcReactor.scale.setScalar(0.30 + pulse * (
+                    currentMode === "speaking" ? 0.012 : 0.006
+                ));
+                if (reactorCore) reactorCore.material.opacity = 0.82 + pulse * 0.16;
+                if (reactorGlow) reactorGlow.material.opacity =
+                    0.16 + pulse * (currentMode === "thinking" ? 0.25 : 0.13);
+            }
+
+            scanPlane.position.y =
+                -1.9 + ((time * 0.42) % 3.7);
+
+            scanPlane.material.opacity =
+                0.045 + Math.sin(time * 3) * 0.02;
 
             renderer.render(scene, camera);
         };
+
         tick(0);
 
-        window.addEventListener("pagehide", () => cancelAnimationFrame(frame), { once: true });
+        window.addEventListener(
+            "pagehide",
+            () => cancelAnimationFrame(frame),
+            { once: true }
+        );
+
     } catch (error) {
-        console.error("JARVIS Arc Reactor initialization failed:", error);
-        if (stageStatus) stageStatus.textContent = "CORE DISPLAY UNAVAILABLE";
+        console.error("JARVIS 3D initialization failed:", error);
+
+        if (stageStatus) {
+            stageStatus.textContent = "3D DISPLAY UNAVAILABLE";
+        }
     }
 
+    // VOICE STATUS
     const voiceStatus = document.getElementById("jarvis-voice-status");
+
     if (voiceStatus && window.MutationObserver) {
         new MutationObserver(() => {
             const s = voiceStatus.textContent.toLowerCase();
-            if (s.includes("listening")) window.jarvisSetMode("listening");
-            else if (s.includes("processing") || s.includes("command received")) window.jarvisSetMode("thinking");
-            else if (s.includes("speaking")) window.jarvisSetMode("speaking");
-            else if (s.includes("ready") || s.includes("disabled") || s.includes("unavailable")) window.jarvisSetMode("idle");
-        }).observe(voiceStatus, { childList: true, subtree: true, characterData: true });
+
+            if (s.includes("listening")) {
+                window.jarvisSetMode("listening");
+            } else if (
+                s.includes("processing") ||
+                s.includes("command received")
+            ) {
+                window.jarvisSetMode("thinking");
+            } else if (s.includes("speaking")) {
+                window.jarvisSetMode("speaking");
+            } else if (
+                s.includes("ready") ||
+                s.includes("disabled") ||
+                s.includes("unavailable")
+            ) {
+                window.jarvisSetMode("idle");
+            }
+        }).observe(voiceStatus, {
+            childList: true,
+            subtree: true,
+            characterData: true
+        });
     }
 
+    // CHAT STATUS
     const messages = document.getElementById("messages");
+
     if (messages && window.MutationObserver) {
         new MutationObserver(() => {
-            if (document.getElementById("typing-indicator")) window.jarvisSetMode("thinking");
-        }).observe(messages, { childList: true, subtree: true });
+            if (document.getElementById("typing-indicator")) {
+                window.jarvisSetMode("thinking");
+            }
+        }).observe(messages, {
+            childList: true,
+            subtree: true
+        });
     }
 
     window.jarvisSetMode("idle");
+
 })();
