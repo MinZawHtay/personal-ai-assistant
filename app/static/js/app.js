@@ -512,6 +512,7 @@ function addCopyButtons(container) {
 
 function setLoading(loading) {
     isSending = loading;
+    if (window.jarvisSetMode) window.jarvisSetMode(loading ? "thinking" : "idle");
 
     if (sendButton) {
         sendButton.disabled = loading;
