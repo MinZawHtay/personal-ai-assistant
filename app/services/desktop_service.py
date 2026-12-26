@@ -145,7 +145,18 @@ class DesktopService:
             "how much memory is free", "system resources", "cpu usage",
             "show cpu usage", "system status",
         )
-        return text in phrases
+        if text in phrases:
+            return True
+        app_question = (
+            ("how many" in text or "which" in text or "what" in text or "show" in text or "list" in text)
+            and any(word in text for word in ("app", "application", "software", "program", "window"))
+            and any(word in text for word in ("open", "opened", "running", "currently"))
+        )
+        memory_question = (
+            any(word in text for word in ("memory", "ram"))
+            and any(word in text for word in ("which", "highest", "high", "most", "top", "usage", "using", "uses"))
+        )
+        return app_question or memory_question
 
     def _get_open_applications(self):
         result = self._run(["wmctrl", "-lpG"])
@@ -217,7 +228,7 @@ class DesktopService:
         else:
             lines.append("Could not read process memory usage.")
         if cpu and cpu.returncode == 0:
-            lines.append(f"**CPU/load:** {cpu.stdout.strip()}")
+            lines.append(f"**System load:** {cpu.stdout.strip()}")
         return "\\n".join(lines)
 
     @staticmethod
