@@ -1,0 +1,30 @@
+/* JARVIS daily planner, alarm and reminder panel */
+#planner-open{border:1px solid rgba(74,207,239,.35);background:#082237;color:#9beeff;padding:9px 12px;font:9px Orbitron,sans-serif;letter-spacing:1px}
+#planner-open:hover{border-color:#65eaff;box-shadow:0 0 16px #19cfff24}
+#planner-panel{position:fixed;z-index:30;top:0;right:0;width:min(440px,100vw);height:100dvh;padding:22px;background:rgba(3,14,24,.97);border-left:1px solid var(--line);box-shadow:-20px 0 60px #0009;backdrop-filter:blur(18px);transform:translateX(105%);transition:transform .25s ease;overflow:auto}
+#planner-panel.open{transform:translateX(0)}
+.planner-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.planner-header h2{margin:0;color:#bdf5ff;font:600 15px Orbitron,sans-serif;letter-spacing:2px}
+.planner-header button,.planner-item-actions button{border:1px solid var(--line);background:#092337;color:#9ceeff;padding:7px 10px}
+.planner-tabs{display:flex;gap:7px;margin-bottom:18px}
+.planner-tab{flex:1;padding:9px 5px;border:1px solid var(--line);background:#061725;color:#78aabd;font:8px Orbitron,sans-serif}
+.planner-tab.active{border-color:#58e6ff;color:#bdf8ff;background:#0a2a3d}
+.planner-section[hidden],#planner-due-wrap[hidden],#planner-repeat-wrap[hidden],#planner-priority-wrap[hidden]{display:none}
+#planner-form{display:grid;gap:10px;padding:14px;border:1px solid var(--line);background:#061725;margin-bottom:16px}
+#planner-form label{display:grid;gap:6px;color:#7baabc;font:8px Orbitron,sans-serif;letter-spacing:.8px}
+#planner-form input,#planner-form select{width:100%;padding:10px;border:1px solid #2a7890;background:#04111c;color:#d7f8ff;border-radius:2px;font:12px Inter,sans-serif}
+#planner-form button{padding:11px;border:1px solid #42d8f5;background:#0a3850;color:#c6f8ff;font:9px Orbitron,sans-serif;letter-spacing:1px}
+.planner-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 8px;border-bottom:1px solid var(--line)}
+.planner-item-main{min-width:0;display:grid;gap:5px}.planner-item-main strong{color:#c9f7ff;font-size:12px;overflow-wrap:anywhere}.planner-item-main small{color:#7398a9;font-size:9px}
+.planner-item-actions{display:flex;gap:5px;flex-shrink:0}.planner-item-actions button{min-width:30px;padding:5px}
+.planner-empty{color:#688b9d;font-size:11px;text-align:center;padding:18px 4px}
+#alarm-overlay{position:fixed;z-index:100;inset:0;display:grid;place-items:center;background:rgba(0,8,16,.9);backdrop-filter:blur(12px)}
+#alarm-overlay[hidden]{display:none}
+.alarm-card{width:min(440px,90vw);padding:30px;text-align:center;border:1px solid #58eaff;background:linear-gradient(145deg,#08263a,#04111d);box-shadow:0 0 60px #00cfff30}
+.alarm-card .alarm-kicker{color:#66eaff;font:9px Orbitron,sans-serif;letter-spacing:3px}
+.alarm-card h2{color:#e0fbff;font:600 22px Orbitron,sans-serif;overflow-wrap:anywhere}
+.alarm-card p{color:#8db9c9;font-size:11px;letter-spacing:2px}
+.alarm-actions{display:flex;justify-content:center;gap:10px;margin-top:22px}
+.alarm-actions button{padding:11px 18px;border:1px solid #57e8ff;background:#0a3b52;color:#d5faff;font:9px Orbitron,sans-serif}
+.alarm-actions button:last-child{background:#071b29;border-color:#397b92}
+@media(max-width:760px){#planner-panel{padding:17px}.header-right{gap:7px}#planner-open{font-size:7px;padding:8px}}
