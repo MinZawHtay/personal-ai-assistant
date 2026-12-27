@@ -508,7 +508,7 @@ function renderLinkedInNotification(item) {
     if (item.profile_url) {
         try {
             const profile = new URL(item.profile_url);
-            if (profile.protocol === "https:" && profile.hostname === "www.linkedin.com") {
+            if (profile.protocol === "https:" && ["www.linkedin.com", "linkedin.com"].includes(profile.hostname)) {
                 const link = document.createElement("a");
                 link.href = profile.toString();
                 link.target = "_blank";
