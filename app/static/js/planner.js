@@ -111,6 +111,7 @@
         if (!ringingEvent) return;
         const event = ringingEvent;
         stopRingtone();
+        if (typeof window.jarvisStopSpeaking === "function") window.jarvisStopSpeaking();
         const next = new Date(Date.now() + 5 * 60000);
         await api("/items", { method: "POST", body: JSON.stringify({
             kind: "alarm", title: event.title, due_at: localDateTimeValue(next), repeat_rule: "none"
@@ -229,6 +230,7 @@
         window.addEventListener("jarvis-snooze-alarm", () => snoozeAlarm().catch((e) => toast(e.message)));
         $("alarm-stop").addEventListener("click", () => {
             stopRingtone();
+            if (typeof window.jarvisStopSpeaking === "function") window.jarvisStopSpeaking();
             if (typeof window.speechSynthesis !== "undefined") window.speechSynthesis.cancel();
         });
         $("alarm-snooze").addEventListener("click", () => snoozeAlarm().catch((e) => toast(e.message)));
