@@ -56,6 +56,25 @@ object JarvisApi {
         }
     }
 
+
+    fun control(baseUrl: String, token: String, action: String, confirm: Boolean = false): String {
+        val payload = JSONObject().put("action", action).put("confirm", confirm).toString()
+        val request = Request.Builder()
+            .url(baseUrl.trimEnd('/') + "/api/mobile/control")
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(body) }.getOrNull()
+            if (!response.isSuccessful) {
+                throw IllegalStateException(json?.optString("error")?.takeIf { it.isNotBlank() } ?: "Control failed: HTTP ${response.code}")
+            }
+            return json?.optString("response")?.takeIf { it.isNotBlank() } ?: "Command accepted."
+        }
+    }
+
     fun health(baseUrl: String, token: String): Boolean {
         val request = Request.Builder()
             .url(baseUrl.trimEnd('/') + "/api/mobile/health")
