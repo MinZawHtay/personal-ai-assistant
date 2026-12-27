@@ -32,6 +32,7 @@ document.addEventListener("DOMContentLoaded", () => {
     setupEventListeners();
     setupMarkdown();
     setupTelegramInbox();
+    setupLinkedInInbox();
 });
 
 // ==========================================
@@ -398,6 +399,155 @@ function renderTelegramNotification(item) {
             send.textContent = "Retry sending";
             showToast(error.message || "Unable to send Telegram reply.");
         }
+    });
+}
+
+// ==========================================
+// LINKEDIN NOTIFICATIONS VIA GMAIL READ-ONLY
+// ==========================================
+
+const linkedinSeen = new Set();
+let linkedinPolling = false;
+let gmailConnected = false;
+
+function setupLinkedInInbox() {
+    const connectButton = document.getElementById("gmail-connect");
+    if (connectButton) {
+        connectButton.addEventListener("click", async () => {
+            const status = await refreshGmailStatus();
+            if (!status || !status.configured) {
+                showToast("Add instance/google_oauth_client.json first. See the setup instructions.");
+                return;
+            }
+            if (status.connected) {
+                showToast("Gmail is already connected. JARVIS is monitoring new LinkedIn emails.");
+                return;
+            }
+            window.location.href = "/api/gmail/connect";
+        });
+    }
+
+    refreshGmailStatus().then((status) => {
+        if (status && status.connected) pollLinkedInInbox();
+    });
+    window.setInterval(async () => {
+        const status = await refreshGmailStatus();
+        if (status && status.connected) pollLinkedInInbox();
+    }, 45000);
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("gmail") === "connected") {
+        showToast("Gmail connected. JARVIS will alert on new LinkedIn emails.");
+        window.history.replaceState({}, document.title, window.location.pathname);
+    }
+}
+
+async function refreshGmailStatus() {
+    try {
+        const response = await fetch("/api/gmail/status", { credentials: "same-origin" });
+        if (!response.ok) return null;
+        const status = await response.json();
+        gmailConnected = Boolean(status.connected);
+        const label = document.getElementById("gmail-status");
+        const button = document.getElementById("gmail-connect");
+        if (label) label.textContent = gmailConnected ? "CONNECTED" : (status.configured ? "READY" : "SETUP");
+        if (button) button.textContent = gmailConnected ? "GMAIL CONNECTED · READ ONLY" : "CONNECT GMAIL · READ ONLY";
+        return status;
+    } catch (error) {
+        console.warn("Gmail status check failed:", error);
+        return null;
+    }
+}
+
+async function pollLinkedInInbox() {
+    if (linkedinPolling || !gmailConnected) return;
+    linkedinPolling = true;
+    try {
+        const response = await fetch("/api/linkedin/inbox", { credentials: "same-origin" });
+        if (!response.ok) return;
+        const data = await response.json();
+        for (const item of (data.messages || [])) {
+            const key = String(item.message_id || item.thread_id || item.subject);
+            if (linkedinSeen.has(key)) continue;
+            linkedinSeen.add(key);
+            renderLinkedInNotification(item);
+        }
+    } catch (error) {
+        console.warn("LinkedIn notification check failed:", error);
+    } finally {
+        linkedinPolling = false;
+    }
+}
+
+function renderLinkedInNotification(item) {
+    if (!messages) return;
+    const card = document.createElement("article");
+    card.className = "message assistant linkedin-message";
+
+    const content = document.createElement("div");
+    content.className = "message-content";
+
+    const heading = document.createElement("strong");
+    heading.className = "linkedin-message-heading";
+    heading.textContent = "LINKEDIN ALERT · " + (item.subject || "New notification");
+
+    const meta = document.createElement("p");
+    meta.className = "linkedin-meta";
+    meta.textContent = [item.sender, item.date].filter(Boolean).join(" · ");
+
+    const original = document.createElement("p");
+    original.className = "linkedin-original-message";
+    original.textContent = item.body || item.snippet || "Notification content unavailable.";
+
+    const analysis = document.createElement("p");
+    analysis.className = "linkedin-analysis";
+    analysis.textContent = "JARVIS is reviewing this notification…";
+
+    content.append(heading, meta, original, analysis);
+
+    if (item.profile_url) {
+        try {
+            const profile = new URL(item.profile_url);
+            if (profile.protocol === "https:" && profile.hostname === "www.linkedin.com") {
+                const link = document.createElement("a");
+                link.href = profile.toString();
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.textContent = "Review LinkedIn profile ↗";
+                link.className = "linkedin-profile-link";
+                content.appendChild(link);
+            }
+        } catch (error) {
+            console.warn("Ignoring invalid LinkedIn profile link.");
+        }
+    }
+
+    card.appendChild(content);
+    messages.appendChild(card);
+    scrollToBottom();
+
+    fetch("/api/linkedin/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+            subject: item.subject,
+            sender: item.sender,
+            body: item.body || item.snippet,
+            profile_url: item.profile_url
+        })
+    })
+    .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Analysis failed.");
+        const result = data.analysis || "No recommendation was generated.";
+        analysis.textContent = result;
+        if (typeof window.jarvisSpeak === "function") {
+            window.jarvisSpeak("Sir, a LinkedIn notification has arrived. " + result);
+        }
+    })
+    .catch((error) => {
+        analysis.textContent = error.message || "Unable to analyze this notification.";
     });
 }
 
