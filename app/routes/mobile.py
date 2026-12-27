@@ -58,6 +58,32 @@ def chat():
     message = message.strip()
     if len(message) > 10000:
         return jsonify({"error": "Message is too long."}), 400
+    # Handle explicit, allowlisted laptop commands locally without spending Groq quota.
+    normalized = message.lower().strip()
+    system_phrases = {
+        "turn wifi on": "wifi_on", "wifi on": "wifi_on", "enable wifi": "wifi_on",
+        "turn wifi off": "wifi_off", "wifi off": "wifi_off", "disable wifi": "wifi_off",
+        "turn bluetooth on": "bluetooth_on", "bluetooth on": "bluetooth_on", "enable bluetooth": "bluetooth_on",
+        "turn bluetooth off": "bluetooth_off", "bluetooth off": "bluetooth_off", "disable bluetooth": "bluetooth_off",
+        "volume up": "volume_up", "increase volume": "volume_up",
+        "volume down": "volume_down", "decrease volume": "volume_down",
+        "mute": "volume_mute", "unmute": "volume_unmute",
+        "lock laptop": "lock", "lock my laptop": "lock",
+    }
+    if normalized in system_phrases:
+        try:
+            answer = SystemControlService.execute(system_phrases[normalized])
+            return jsonify({"type": "control", "response": answer})
+        except (ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+            return jsonify({"error": str(error)}), 502
+
+    if DesktopService.is_media_control_request(message):
+        try:
+            answer = DesktopService().execute(message)
+            return jsonify({"type": "control", "response": answer})
+        except Exception:
+            return jsonify({"error": "Unable to execute the requested desktop action."}), 502
+
     if conversation_service is None:
         return jsonify({"error": "Chat service is unavailable."}), 503
 
