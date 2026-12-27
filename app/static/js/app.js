@@ -159,7 +159,7 @@ function getSystemPowerAction(message) {
 
 function isWeatherRequest(message) {
     const text = String(message || "").toLowerCase().trim();
-    return /\b(weather|forecast|temperature|rain forecast|will it rain|is it raining)\b/.test(text);
+    return /\b(weather|forecast|temperature|rain|will it rain|is it raining)\b/.test(text);
 }
 
 async function executeSystemPower(action) {
