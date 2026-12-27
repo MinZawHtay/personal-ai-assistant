@@ -143,6 +143,33 @@ function escapeHTML(value) {
 // CHAT SUBMISSION
 // ==========================================
 
+function getSystemPowerAction(message) {
+    const command = String(message || "").toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ").trim();
+
+    if (/^(lock pc|lock the pc|lock computer|lock my pc|lock screen|lock the screen)$/.test(command)) {
+        return "lock";
+    }
+    if (/^(laptop off|turn off laptop|shut down laptop|shutdown laptop|power off laptop|turn laptop off|shut down the laptop|shutdown the laptop)$/.test(command)) {
+        return "shutdown";
+    }
+    return null;
+}
+
+async function executeSystemPower(action) {
+    const response = await fetch("/api/system/power", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ action })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        throw new Error(data.error || "The system command failed.");
+    }
+    return data;
+}
+
 async function handleSubmit(event) {
     event.preventDefault();
 
@@ -166,6 +193,25 @@ async function handleSubmit(event) {
     setLoading(true);
 
     try {
+        const powerAction = getSystemPowerAction(message);
+        if (powerAction) {
+            if (powerAction === "shutdown" &&
+                !window.confirm("Shut down this laptop now? Any unsaved work may be lost.")) {
+                appendMessage("assistant", "Shutdown cancelled.");
+                return;
+            }
+
+            const result = await executeSystemPower(powerAction);
+            const responseText = powerAction === "lock"
+                ? "Locking your PC now."
+                : "Shutdown command accepted. Goodbye, sir.";
+            appendMessage("assistant", responseText);
+            if (powerAction === "shutdown" && typeof window.jarvisSpeak === "function") {
+                window.jarvisSpeak("Shutting down now, sir.");
+            }
+            return;
+        }
+
         const response = await fetch(API_URL, {
             method: "POST",
             headers: {
