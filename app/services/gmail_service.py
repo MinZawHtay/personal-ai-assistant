@@ -32,18 +32,26 @@ class GmailNotificationService:
         self.token_file = self.instance_dir / "gmail_token.json"
         self.seen_file = self.instance_dir / "gmail_seen_ids.json"
         self._lock = threading.Lock()
-        self._seen_ids = self._load_seen_ids()
+        self._seen_ids, self._baseline_initialized = self._load_seen_state()
 
-    def _load_seen_ids(self):
+    def _load_seen_state(self):
         try:
-            return set(json.loads(self.seen_file.read_text(encoding="utf-8")))
+            data = json.loads(self.seen_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return set(data.get("ids", [])), bool(data.get("initialized"))
+            if isinstance(data, list):
+                return set(data), bool(data)
         except (OSError, ValueError, TypeError):
-            return set()
+            pass
+        return set(), False
 
     def _save_seen_ids(self):
         temp_file = self.seen_file.with_suffix(".tmp")
         temp_file.write_text(
-            json.dumps(sorted(self._seen_ids)),
+            json.dumps({
+                "initialized": self._baseline_initialized,
+                "ids": sorted(self._seen_ids),
+            }),
             encoding="utf-8",
         )
         os.chmod(temp_file, 0o600)
@@ -129,6 +137,7 @@ class GmailNotificationService:
             self._seen_ids.update(
                 item["id"] for item in response.get("messages", [])
             )
+            self._baseline_initialized = True
             self._save_seen_ids()
 
     @staticmethod
@@ -178,7 +187,7 @@ class GmailNotificationService:
             body = "\n".join(plain_parts)
         else:
             body = "\n".join(html_parts)
-            body = re.sub(r"(?is)<(script|style).*?>.*?</\\1>", " ", body)
+            body = re.sub(r"(?is)<(script|style).*?>.*?</\1>", " ", body)
             body = re.sub(r"(?s)<[^>]+>", " ", body)
             body = html.unescape(body)
         return re.sub(r"[ \t]+", " ", body).strip()[:6000]
@@ -204,7 +213,7 @@ class GmailNotificationService:
 
         combined = subject + "\n" + body
         profile_match = re.search(
-            r"https?://(?:www\\.)?linkedin\\.com/in/[A-Za-z0-9_%.-]+/?",
+            r"https?://(?:www\.)?linkedin\.com/in/[A-Za-z0-9_%.-]+/?",
             combined,
             re.IGNORECASE,
         )
@@ -232,14 +241,12 @@ class GmailNotificationService:
         ).execute()
         listed = response.get("messages", [])
 
-        # If the baseline has not been initialized yet, do not flood the UI
-        # with old notifications. The next poll will contain only new IDs.
         with self._lock:
-            if not self._seen_ids:
+            if not self._baseline_initialized:
                 self._seen_ids.update(item["id"] for item in listed)
+                self._baseline_initialized = True
                 self._save_seen_ids()
                 return {"status": "connected", "messages": []}
-
             unseen = [item for item in listed if item["id"] not in self._seen_ids]
 
         notifications = []
