@@ -337,7 +337,24 @@ function renderTelegramNotification(item) {
     send.textContent = "Approve & send reply";
     send.disabled = true;
 
-    content.append(heading, body, analysis, replyLabel, replyInput, send);
+    content.append(heading, body);
+
+    const youtubeVideos = Array.isArray(item.youtube_videos) ? item.youtube_videos : [];
+    if (youtubeVideos.length) {
+        const videoHeading = document.createElement("strong");
+        videoHeading.className = "telegram-youtube-heading";
+        videoHeading.textContent = "YOUTUBE LINK DETECTED";
+        content.appendChild(videoHeading);
+
+        const videoList = document.createElement("div");
+        videoList.className = "youtube-video-list";
+        youtubeVideos.forEach((video) => {
+            videoList.appendChild(createYouTubeCard(video));
+        });
+        content.appendChild(videoList);
+    }
+
+    content.append(analysis, replyLabel, replyInput, send);
     card.appendChild(content);
     messages.appendChild(card);
     scrollToBottom();
