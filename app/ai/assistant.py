@@ -1,3 +1,5 @@
+import logging
+
 from groq import (
     APIConnectionError,
     APIStatusError,
@@ -6,6 +8,9 @@ from groq import (
 
 from app.ai.client import create_client
 from app.config import Config
+
+
+logger = logging.getLogger(__name__)
 
 
 class PersonalAssistant:
@@ -58,6 +63,46 @@ OPERATING RULES:
 - Never invent facts.
 """
 
+    @staticmethod
+    def _rate_limit_message(error: RateLimitError) -> str:
+        response = getattr(error, "response", None)
+        headers = response.headers if response is not None else {}
+
+        retry_after = headers.get("retry-after")
+        reset_requests = headers.get("x-ratelimit-reset-requests")
+        reset_tokens = headers.get("x-ratelimit-reset-tokens")
+
+        # Log only quota diagnostics; never log request headers or API credentials.
+        logger.warning(
+            "Groq rate limit: status=%s retry_after=%s "
+            "reset_requests=%s reset_tokens=%s error=%s",
+            getattr(error, "status_code", 429),
+            retry_after,
+            reset_requests,
+            reset_tokens,
+            str(error)[:500],
+        )
+
+        if retry_after:
+            return (
+                "Groq rate limit reached (HTTP 429). "
+                f"The provider asks us to wait {retry_after} before trying again."
+            )
+
+        if reset_requests or reset_tokens:
+            details = []
+            if reset_requests:
+                details.append(f"request quota reset: {reset_requests}")
+            if reset_tokens:
+                details.append(f"token quota reset: {reset_tokens}")
+            return "Groq rate limit reached (HTTP 429). " + "; ".join(details) + "."
+
+        return (
+            "Groq rate limit reached (HTTP 429). "
+            "Please wait before trying again. The backend log now records "
+            "the provider's quota diagnostics."
+        )
+
     def chat(self, history: list) -> str:
 
         if not history:
@@ -70,14 +115,15 @@ OPERATING RULES:
             }
         ]
 
-        messages.extend(history[-20:])
+        # Keep the prompt smaller to reduce token use and latency.
+        messages.extend(history[-10:])
 
         try:
             response = self.client.chat.completions.create(
                 model=Config.GROQ_MODEL,
                 messages=messages,
                 temperature=0.7,
-                max_completion_tokens=2048
+                max_completion_tokens=1024
             )
 
             return (
@@ -85,14 +131,24 @@ OPERATING RULES:
                 or "No response generated."
             )
 
-        except RateLimitError:
-            return "Groq API rate limit reached. Please try later."
+        except RateLimitError as error:
+            return self._rate_limit_message(error)
 
         except APIConnectionError:
-            return "Unable to connect to Groq. Check your internet."
+            logger.exception("Unable to connect to Groq.")
+            return "Unable to connect to Groq. Check the backend internet connection."
 
-        except APIStatusError:
-            return "Groq API returned an error. Check your API configuration."
+        except APIStatusError as error:
+            logger.error(
+                "Groq API error: status=%s error=%s",
+                getattr(error, "status_code", "unknown"),
+                str(error)[:500],
+            )
+            return (
+                f"Groq API returned HTTP {getattr(error, 'status_code', 'error')}. "
+                "Check the backend log for details."
+            )
 
         except Exception:
-            return "An unexpected error occurred."
+            logger.exception("Unexpected error while requesting a Groq response.")
+            return "An unexpected error occurred while contacting the AI service."
