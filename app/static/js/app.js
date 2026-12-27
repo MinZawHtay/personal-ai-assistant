@@ -147,7 +147,7 @@ function escapeHTML(value) {
 function getSystemControlRequest(message) {
     const command = String(message || "").toLowerCase()
         .replace(/[^a-z0-9%]+/g, " ").trim()
-        .replace(/\\bwi fi\\b/g, "wifi");
+        .replace(/wi fi/g, "wifi");
 
     let radio = command.match(/^(?:turn|switch|power) (?:the )?(bluetooth|wifi) (on|off)$/);
     if (radio) return { action: radio[1] + "_" + radio[2] };
