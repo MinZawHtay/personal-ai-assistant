@@ -213,6 +213,11 @@
                 if (done || del) await refreshItems();
             } catch (error) { toast(error.message); }
         });
+        window.addEventListener("jarvis-stop-alarm", () => {
+            stopRingtone();
+            if (typeof window.speechSynthesis !== "undefined") window.speechSynthesis.cancel();
+        });
+        window.addEventListener("jarvis-snooze-alarm", () => snoozeAlarm().catch((e) => toast(e.message)));
         $("alarm-stop").addEventListener("click", () => {
             stopRingtone();
             if (typeof window.speechSynthesis !== "undefined") window.speechSynthesis.cancel();
