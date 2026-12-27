@@ -33,6 +33,7 @@ class PlannerService:
         conn.commit()
         try:
             yield conn
+            conn.commit()
         finally:
             conn.close()
 
