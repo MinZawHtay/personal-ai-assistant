@@ -185,3 +185,45 @@ html, body, *, *::before, *::after {
     opacity: 0.45;
     cursor: not-allowed;
 }
+
+
+/* LinkedIn notification cards sourced only from Gmail read-only OAuth. */
+.gmail-connect-button {
+    width: 100%;
+    margin: -5px 0 12px;
+    padding: 7px 8px;
+    border: 1px solid rgba(82, 218, 255, .4);
+    background: rgba(7, 40, 58, .8);
+    color: #9beeff;
+    font: 7px Orbitron, sans-serif;
+    letter-spacing: .7px;
+}
+.gmail-connect-button:hover { border-color: #68eaff; box-shadow: 0 0 12px #19cfff24; }
+.linkedin-message .message-content {
+    border: 1px solid rgba(82, 218, 255, .3);
+    background: rgba(5, 25, 38, .88);
+}
+.linkedin-message-heading {
+    display: block;
+    margin-bottom: .65rem;
+    color: #72e5ff;
+    font: 600 .75rem Orbitron, sans-serif;
+    letter-spacing: .07em;
+}
+.linkedin-meta { color: #7599aa; font-size: .7rem; }
+.linkedin-original-message {
+    max-height: 150px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: .7rem;
+    border-left: 2px solid rgba(98, 223, 255, .5);
+    background: rgba(0, 0, 0, .18);
+}
+.linkedin-analysis { white-space: pre-wrap; overflow-wrap: anywhere; }
+.linkedin-profile-link {
+    display: inline-block;
+    margin-top: .5rem;
+    color: #72e5ff;
+    font-size: .75rem;
+}
