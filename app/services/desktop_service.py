@@ -378,10 +378,21 @@ class DesktopService:
 
         try:
             command = [chrome]
-            profile_dir = os.environ.get("PERSONAL_AI_CHROME_PROFILE")
-            if profile_dir:
-                command.append(f"--user-data-dir={profile_dir}")
-            command.extend(["--remote-debugging-port=9222", "--new-tab", url])
+            # Always use a dedicated profile so an already-running personal Chrome
+            # process cannot silently ignore the remote-debugging flag.
+            profile_dir = os.environ.get(
+                "PERSONAL_AI_CHROME_PROFILE",
+                os.path.expanduser("~/.personal-ai-assistant/chrome-profile"),
+            )
+            os.makedirs(profile_dir, mode=0o700, exist_ok=True)
+            command.extend([
+                f"--user-data-dir={profile_dir}",
+                "--remote-debugging-address=127.0.0.1",
+                "--remote-debugging-port=9222",
+                "--no-first-run",
+                "--new-tab",
+                url,
+            ])
             subprocess.Popen(
                 command,
                 stdout=subprocess.DEVNULL,
