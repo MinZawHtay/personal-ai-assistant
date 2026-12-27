@@ -18,16 +18,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -291,64 +295,141 @@ private fun JarvisScreen(
     )) {
         Surface(modifier = Modifier.fillMaxSize(), color = DeepNavy) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("◉", color = ReactorCyan, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                    Column {
-                        Text("J.A.R.V.I.S.", color = ReactorCyan, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                        Text("PERSONAL AI SYSTEM", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(
+                            modifier = Modifier.size(48.dp)
+                                .background(Color(0xFF0C2638), CircleShape)
+                                .border(1.dp, ReactorCyan.copy(alpha = 0.8f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("J", color = ReactorCyan, fontSize = 28.sp, fontWeight = FontWeight.Light)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("J.A.R.V.I.S.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                            Text("PERSONAL AI  •  MARK 85", color = ReactorCyan, fontSize = 9.sp, letterSpacing = 1.7.sp)
+                        }
+                    }
+                    Text("ONLINE", color = Color(0xFF9DB7C8), fontSize = 9.sp, letterSpacing = 1.5.sp)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .background(Color(0xFF0C1B2A), RoundedCornerShape(14.dp))
+                        .border(1.dp, Color(0xFF1D3B50), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Box(modifier = Modifier.size(8.dp).background(if (status == "Connected to JARVIS") ReactorCyan else Color(0xFFFFB45E), CircleShape))
+                        Column {
+                            Text(if (status == "Connected to JARVIS") "SYSTEM LINK ESTABLISHED" else status.uppercase(), color = if (status == "Connected to JARVIS") ReactorCyan else Color(0xFFFFB45E), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                            Text(if (status == "Connected to JARVIS") "Local network secure connection" else "Check your local backend connection", color = Color(0xFF91A8B8), fontSize = 9.sp)
+                        }
+                    }
+                    TextButton(onClick = { showConnectionSettings = !showConnectionSettings }) {
+                        Text(if (showConnectionSettings) "Close" else "SETUP", color = ReactorCyan, fontSize = 10.sp)
                     }
                 }
 
-                if (showConnectionSettings || status != "Connected to JARVIS") {
-                    Column(modifier = Modifier.fillMaxWidth().background(PanelNavy, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("SYSTEM CONNECTION", color = ReactorCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        OutlinedTextField(value = backendUrl, onValueChange = { backendUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Backend URL (local Wi-Fi)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                if (showConnectionSettings) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .background(Color(0xFF0C1B2A), RoundedCornerShape(16.dp))
+                            .border(1.dp, Color(0xFF24465D), RoundedCornerShape(16.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("SYSTEM CONFIGURATION", color = ReactorCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                        OutlinedTextField(value = backendUrl, onValueChange = { backendUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Backend URL · local Wi-Fi") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
                         OutlinedTextField(value = mobileToken, onValueChange = { mobileToken = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Private mobile API token") }, singleLine = true, visualTransformation = if (showToken) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showToken = !showToken }) { Text(if (showToken) "Hide" else "Show", color = ReactorCyan) } })
-                        if (settingsSaved) Text("Private token is stored encrypted on this phone.", color = Color.LightGray, fontSize = 10.sp)
+                        if (settingsSaved) Text("Token is stored encrypted on this phone.", color = Color(0xFF91A8B8), fontSize = 10.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { onSaveSettings(backendUrl, mobileToken); settingsSaved = true; verifyConnection() }) { Text("Save & Connect") }
-                            Button(onClick = { onSaveSettings(backendUrl, mobileToken); settingsSaved = true; verifyConnection() }, colors = ButtonDefaults.buttonColors(containerColor = PanelNavy)) { Text("Reconnect") }
+                            Button(onClick = { onSaveSettings(backendUrl, mobileToken); settingsSaved = true; verifyConnection() }) { Text("SAVE & CONNECT") }
+                            TextButton(onClick = { verifyConnection() }) { Text("RETRY", color = ReactorCyan) }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(if (status == "Connected to JARVIS") "●" else "○", color = if (status == "Connected to JARVIS") ReactorCyan else Color.LightGray, fontSize = 16.sp)
-                            Column { Text(status, color = if (status == "Connected to JARVIS") ReactorCyan else Color.LightGray, fontSize = 12.sp, fontWeight = FontWeight.SemiBold); if (backendUrl.isNotBlank()) Text(backendUrl, color = Color.LightGray, fontSize = 10.sp) }
-                        }
-                    }
-                } else {
-                    Row(modifier = Modifier.fillMaxWidth().background(PanelNavy, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text("●", color = ReactorCyan, fontSize = 16.sp); Column { Text("CONNECTED TO JARVIS", color = ReactorCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold); Text(backendUrl, color = Color.LightGray, fontSize = 10.sp) } }
-                        TextButton(onClick = { showConnectionSettings = true }) { Text("Settings", color = ReactorCyan) }
                     }
                 }
+
                 if (!voiceReady) {
-                    Row(modifier = Modifier.fillMaxWidth().background(PanelNavy, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f)) { Text("VOICE OUTPUT UNAVAILABLE", color = Color(0xFFFFC36B), fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("Enable or install a Text-to-speech engine on this phone.", color = Color.LightGray, fontSize = 11.sp) }
-                        TextButton(onClick = onOpenVoiceSettings) { Text("Voice setup", color = ReactorCyan) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().background(Color(0xFF2A2118), RoundedCornerShape(12.dp)).padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("VOICE OUTPUT OFFLINE", color = Color(0xFFFFC36B), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("Install or enable a phone TTS voice.", color = Color(0xFFC6B9A7), fontSize = 10.sp)
+                        }
+                        TextButton(onClick = onOpenVoiceSettings) { Text("SET UP", color = ReactorCyan, fontSize = 10.sp) }
                     }
                 }
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onSetAlarm, modifier = Modifier.weight(1f)) { Text("Set Alarm") }
-                    Button(onClick = { onListen { spoken -> message = spoken } }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = PanelNavy)) {
-                        Text("🎙 Speak")
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.size(158.dp)
+                            .background(Color(0xFF0B2233), CircleShape)
+                            .border(1.dp, Color(0xFF2B7893), CircleShape)
+                            .padding(9.dp)
+                            .border(1.dp, ReactorCyan.copy(alpha = 0.35f), CircleShape)
+                            .padding(9.dp)
+                            .background(Color(0xFF102D40), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("◈", color = ReactorCyan, fontSize = 38.sp)
+                            Text("J.A.R.V.I.S.", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                            Text(if (busy) "PROCESSING" else "READY", color = ReactorCyan, fontSize = 9.sp, letterSpacing = 2.sp)
+                        }
                     }
+                    Text("HOW MAY I ASSIST YOU, SIR?", color = Color(0xFF9DB7C8), fontSize = 9.sp, letterSpacing = 1.8.sp)
                 }
 
-                Text("CONVERSATION", color = ReactorCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onSetAlarm,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF142B3D))
+                    ) { Text("◷  ALARM", color = ReactorCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                    Button(
+                        onClick = { onListen { spoken -> message = spoken } },
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ReactorCyan)
+                    ) { Text("🎙  SPEAK", color = DeepNavy, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("LIVE CONVERSATION", color = ReactorCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text("${lines.size} MESSAGES", color = Color(0xFF718B9D), fontSize = 9.sp)
+                }
+
                 LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth().background(PanelNavy, RoundedCornerShape(16.dp)).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                        .background(Color(0xFF0A1825), RoundedCornerShape(16.dp))
+                        .border(1.dp, Color(0xFF1A3448), RoundedCornerShape(16.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (lines.isEmpty()) {
                         item {
-                            Text(
-                                "Good day, Sir. Configure your secure backend connection above, then speak or type to begin.",
-                                color = Color.LightGray,
-                                fontSize = 14.sp
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("GOOD DAY, SIR.", color = ReactorCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text("Your personal AI system is standing by. Type a message or tap Speak to begin.", color = Color(0xFFB2C2CE), fontSize = 13.sp)
+                            }
                         }
                     }
                     items(lines) { line ->
@@ -356,14 +437,18 @@ private fun JarvisScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = if (line.fromUser) Alignment.End else Alignment.Start
                         ) {
-                            Text(if (line.fromUser) "YOU" else "JARVIS", color = ReactorCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Text(line.text, color = Color.White, fontSize = 14.sp)
-                            if (!line.fromUser) {
-                                Button(
-                                    onClick = { onSpeak(line.text) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = PanelNavy),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                ) { Text("▶ Speak reply", color = ReactorCyan, fontSize = 11.sp) }
+                            Text(if (line.fromUser) "YOU" else "JARVIS", color = if (line.fromUser) Color(0xFF8FA9BA) else ReactorCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(0.92f)
+                                    .background(if (line.fromUser) Color(0xFF173044) else Color(0xFF102333), RoundedCornerShape(13.dp))
+                                    .padding(11.dp)
+                            ) {
+                                Text(line.text, color = Color(0xFFE8F0F5), fontSize = 13.sp)
+                                if (!line.fromUser) {
+                                    TextButton(onClick = { onSpeak(line.text) }) {
+                                        Text("▶  PLAY VOICE", color = ReactorCyan, fontSize = 9.sp)
+                                    }
+                                }
                             }
                         }
                     }
@@ -374,11 +459,12 @@ private fun JarvisScreen(
                         value = message,
                         onValueChange = { message = it },
                         modifier = Modifier.weight(1f),
-                        placeholder = { Text("Ask JARVIS anything…") },
-                        maxLines = 3
+                        placeholder = { Text("Message JARVIS…") },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(14.dp)
                     )
                     Button(
-                        enabled = !busy && message.isNotBlank(),
+                        enabled = !busy && message.isNotBlank() && backendUrl.isNotBlank() && mobileToken.isNotBlank(),
                         onClick = {
                             val outgoing = message.trim()
                             message = ""
@@ -398,10 +484,12 @@ private fun JarvisScreen(
                                     busy = false
                                 }
                             }
-                        }
-                    ) { Text(if (busy) "…" else "Send") }
+                        },
+                        modifier = Modifier.height(54.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ReactorCyan, disabledContainerColor = Color(0xFF29404F))
+                    ) { Text(if (busy) "…" else "SEND", color = DeepNavy, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                 }
-                Spacer(Modifier.height(2.dp))
             }
         }
     }
