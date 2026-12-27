@@ -12,6 +12,7 @@ from app.services.youtube_service import YouTubeService
 from app.services.desktop_service import DesktopService
 from app.services.voice_service import VoiceService
 from app.services.weather_service import WeatherService
+from app.services.system_control_service import SystemControlService
 
 
 chat_bp = Blueprint("chat", __name__)
@@ -180,6 +181,30 @@ def chat():
         return jsonify({
             "error": "Unable to process your request."
         }), 500
+
+
+@chat_bp.route("/api/system/control", methods=["POST"])
+def system_control():
+    """Execute only approved local Bluetooth, Wi-Fi, and audio controls."""
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        return jsonify({"error": "Local access only."}), 403
+    if not request.is_json:
+        return jsonify({"error": "JSON required."}), 400
+
+    data = request.get_json(silent=True) or {}
+    action = data.get("action")
+    percent = data.get("percent")
+    try:
+        response = SystemControlService.execute(action, percent)
+        return jsonify({"status": "ok", "response": response})
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    except RuntimeError as error:
+        return jsonify({"error": str(error)}), 502
+    except subprocess.TimeoutExpired:
+        return jsonify({"error": "The system command timed out."}), 504
+    except Exception:
+        return jsonify({"error": "Unable to execute the system control."}), 500
 
 
 @chat_bp.route("/api/weather", methods=["GET"])
