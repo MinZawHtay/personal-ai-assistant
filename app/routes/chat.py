@@ -2,6 +2,8 @@
 import shutil
 import subprocess
 
+import requests
+
 from flask import Blueprint, jsonify, request, session, Response
 
 from app.config import Config
@@ -9,6 +11,7 @@ from app.config import Config
 from app.services.youtube_service import YouTubeService
 from app.services.desktop_service import DesktopService
 from app.services.voice_service import VoiceService
+from app.services.weather_service import WeatherService
 
 
 chat_bp = Blueprint("chat", __name__)
@@ -177,6 +180,23 @@ def chat():
         return jsonify({
             "error": "Unable to process your request."
         }), 500
+
+
+@chat_bp.route("/api/weather", methods=["GET"])
+def current_weather():
+    """Return current Yangon weather and today's rain outlook."""
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        return jsonify({"error": "Local access only."}), 403
+
+    try:
+        weather = WeatherService.get_current_weather()
+        return jsonify(weather)
+    except requests.RequestException:
+        return jsonify({"error": "Unable to reach the live weather service. Please try again shortly."}), 502
+    except RuntimeError as error:
+        return jsonify({"error": str(error)}), 502
+    except Exception:
+        return jsonify({"error": "Unable to retrieve current weather."}), 502
 
 
 @chat_bp.route("/api/system/power", methods=["POST"])
