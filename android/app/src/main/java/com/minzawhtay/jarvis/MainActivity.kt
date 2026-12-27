@@ -149,7 +149,12 @@ class MainActivity : ComponentActivity() {
                         launchSpeechRecognition()
                     }
                 },
-                onSetAlarm = { showAlarmPicker() }
+                onSetAlarm = { showAlarmPicker() },
+                onOpenVoiceSettings = {
+                    runCatching { startActivity(Intent(Settings.ACTION_TTS_SETTINGS)) }
+                        .onFailure { startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
+                },
+                voiceReady = ttsReady.value
             )
         }
     }
@@ -222,7 +227,9 @@ private fun JarvisScreen(
     onSaveSettings: (String, String) -> Unit,
     onSpeak: (String) -> Unit,
     onListen: (((String) -> Unit) -> Unit),
-    onSetAlarm: () -> Unit
+    onSetAlarm: () -> Unit,
+    onOpenVoiceSettings: () -> Unit,
+    voiceReady: Boolean
 ) {
     var backendUrl by remember { mutableStateOf(initialUrl) }
     var mobileToken by remember { mutableStateOf(initialToken) }
@@ -230,6 +237,7 @@ private fun JarvisScreen(
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Not connected") }
     var showToken by remember { mutableStateOf(false) }
+    var showConnectionSettings by remember { mutableStateOf(initialUrl.isBlank() || initialToken.isBlank()) }
     var settingsSaved by remember { mutableStateOf(initialUrl.isNotBlank() && initialToken.isNotBlank()) }
     var conversationId by remember { mutableStateOf<String?>(null) }
     val lines = remember { mutableStateListOf<ChatLine>() }
@@ -242,8 +250,10 @@ private fun JarvisScreen(
                 val ok = withContext(Dispatchers.IO) { JarvisApi.health(backendUrl, mobileToken) }
                 status = if (ok) "Connected to JARVIS" else "Backend unavailable"
                 settingsSaved = true
+                showConnectionSettings = !ok
             } catch (error: Exception) {
                 status = "Connection failed: ${error.message ?: "Check Wi-Fi and settings"}"
+                showConnectionSettings = true
             }
         }
     }
@@ -272,57 +282,31 @@ private fun JarvisScreen(
                     }
                 }
 
-                Column(
-                    modifier = Modifier.fillMaxWidth().background(PanelNavy, RoundedCornerShape(16.dp)).padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("SERVER CONNECTION", color = ReactorCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(
-                        value = backendUrl,
-                        onValueChange = { backendUrl = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Backend URL (local Wi-Fi)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
-                    )
-                    OutlinedTextField(
-                        value = mobileToken,
-                        onValueChange = { mobileToken = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Private mobile API token") },
-                        singleLine = true,
-                        visualTransformation = if (showToken) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            TextButton(onClick = { showToken = !showToken }) {
-                                Text(if (showToken) "Hide" else "Show", color = ReactorCyan)
-                            }
+                if (showConnectionSettings || status != "Connected to JARVIS") {
+                    Column(modifier = Modifier.fillMaxWidth().background(PanelNavy, RoundedCornerShape(16.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("SYSTEM CONNECTION", color = ReactorCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(value = backendUrl, onValueChange = { backendUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Backend URL (local Wi-Fi)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                        OutlinedTextField(value = mobileToken, onValueChange = { mobileToken = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Private mobile API token") }, singleLine = true, visualTransformation = if (showToken) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { TextButton(onClick = { showToken = !showToken }) { Text(if (showToken) "Hide" else "Show", color = ReactorCyan) } })
+                        if (settingsSaved) Text("Private token is stored encrypted on this phone.", color = Color.LightGray, fontSize = 10.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onSaveSettings(backendUrl, mobileToken); settingsSaved = true; verifyConnection() }) { Text("Save & Connect") }
+                            Button(onClick = { onSaveSettings(backendUrl, mobileToken); settingsSaved = true; verifyConnection() }, colors = ButtonDefaults.buttonColors(containerColor = PanelNavy)) { Text("Reconnect") }
                         }
-                    )
-                    if (settingsSaved) {
-                        Text("Private token is stored encrypted on this phone.", color = Color.LightGray, fontSize = 10.sp)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            onSaveSettings(backendUrl, mobileToken)
-                            settingsSaved = true
-                            verifyConnection()
-                        }) { Text("Save & Connect") }
-                        Button(onClick = {
-                            onSaveSettings(backendUrl, mobileToken)
-                            settingsSaved = true
-                            verifyConnection()
-                        }, colors = ButtonDefaults.buttonColors(containerColor = PanelNavy)) { Text("Reconnect") }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            if (status == "Connected to JARVIS") "●" else "○",
-                            color = if (status == "Connected to JARVIS") ReactorCyan else Color.LightGray,
-                            fontSize = 16.sp
-                        )
-                        Column {
-                            Text(status, color = if (status == "Connected to JARVIS") ReactorCyan else Color.LightGray, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            if (backendUrl.isNotBlank()) Text(backendUrl, color = Color.LightGray, fontSize = 10.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (status == "Connected to JARVIS") "●" else "○", color = if (status == "Connected to JARVIS") ReactorCyan else Color.LightGray, fontSize = 16.sp)
+                            Column { Text(status, color = if (status == "Connected to JARVIS") ReactorCyan else Color.LightGray, fontSize = 12.sp, fontWeight = FontWeight.SemiBold); if (backendUrl.isNotBlank()) Text(backendUrl, color = Color.LightGray, fontSize = 10.sp) }
                         }
+                    }
+                } else {
+                    Row(modifier = Modifier.fillMaxWidth().background(PanelNavy, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text("●", color = ReactorCyan, fontSize = 16.sp); Column { Text("CONNECTED TO JARVIS", color = ReactorCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold); Text(backendUrl, color = Color.LightGray, fontSize = 10.sp) } }
+                        TextButton(onClick = { showConnectionSettings = true }) { Text("Settings", color = ReactorCyan) }
+                    }
+                }
+                if (!voiceReady) {
+                    Row(modifier = Modifier.fillMaxWidth().background(PanelNavy, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(modifier = Modifier.weight(1f)) { Text("VOICE OUTPUT UNAVAILABLE", color = Color(0xFFFFC36B), fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("Enable or install a Text-to-speech engine on this phone.", color = Color.LightGray, fontSize = 11.sp) }
+                        TextButton(onClick = onOpenVoiceSettings) { Text("Voice setup", color = ReactorCyan) }
                     }
                 }
 
