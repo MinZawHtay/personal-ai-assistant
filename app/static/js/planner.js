@@ -75,6 +75,7 @@
         const overlay = $("alarm-overlay");
         if (overlay) {
             overlay.hidden = false;
+            $("alarm-snooze").hidden = event.kind !== "alarm";
             $("alarm-title").textContent = event.kind === "alarm" ? event.title : "Reminder: " + event.title;
             $("alarm-subtitle").textContent = event.kind === "alarm" ? "WAKE UP, SIR" : "YOUR REMINDER IS DUE";
         }
@@ -159,6 +160,8 @@
     }
 
     function showTab(tab) {
+        $("planner-kind").value = tab;
+        $("planner-kind").dispatchEvent(new Event("change"));
         document.querySelectorAll(".planner-tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === tab));
         document.querySelectorAll(".planner-section").forEach((section) => section.hidden = section.dataset.section !== tab);
     }
@@ -176,7 +179,8 @@
         document.querySelectorAll(".planner-tab").forEach((button) => button.addEventListener("click", () => showTab(button.dataset.tab)));
         $("planner-kind").addEventListener("change", (event) => {
             const kind = event.target.value;
-            $("planner-due-wrap").hidden = kind === "task";
+            $("planner-due-wrap").hidden = false;
+            $("planner-due-wrap").querySelector("input").required = kind !== "task";
             $("planner-repeat-wrap").hidden = kind === "task";
             $("planner-priority-wrap").hidden = kind !== "task";
             $("planner-due").required = kind !== "task";
@@ -223,5 +227,6 @@
         });
     }
 
+    document.addEventListener("pointerdown", ensureAudio, { once: true });
     document.addEventListener("DOMContentLoaded", init);
 })();
