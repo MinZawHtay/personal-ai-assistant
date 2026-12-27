@@ -218,6 +218,7 @@
             if (typeof window.speechSynthesis !== "undefined") window.speechSynthesis.cancel();
         });
         $("alarm-snooze").addEventListener("click", () => snoozeAlarm().catch((e) => toast(e.message)));
+        $("planner-kind").dispatchEvent(new Event("change"));
         $("planner-due").min = localDateTimeValue();
         refreshItems().catch((e) => toast(e.message));
         checkDueEvents();
