@@ -80,9 +80,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.UK
-            }
+            if (status == TextToSpeech.SUCCESS) tts?.language = Locale.UK
         }
 
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -185,6 +183,7 @@ private fun JarvisScreen(
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Backend not connected") }
+    var conversationId by remember { mutableStateOf<String?>(null) }
     val lines = remember { mutableStateListOf<ChatLine>() }
     val scope = rememberCoroutineScope()
 
@@ -252,9 +251,7 @@ private fun JarvisScreen(
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onSetAlarm, modifier = Modifier.weight(1f)) { Text("Set Alarm") }
-                    Button(onClick = {
-                        onListen { spoken -> message = spoken }
-                    }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = PanelNavy)) {
+                    Button(onClick = { onListen { spoken -> message = spoken } }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = PanelNavy)) {
                         Text("🎙 Speak")
                     }
                 }
@@ -309,8 +306,9 @@ private fun JarvisScreen(
                             scope.launch {
                                 try {
                                     val result = withContext(Dispatchers.IO) {
-                                        JarvisApi.chat(backendUrl, mobileToken, outgoing, null)
+                                        JarvisApi.chat(backendUrl, mobileToken, outgoing, conversationId)
                                     }
+                                    conversationId = result.conversationId
                                     lines.add(ChatLine(result.response, false))
                                     onSpeak(result.response)
                                 } catch (error: Exception) {
