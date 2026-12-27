@@ -24,6 +24,7 @@ class TelegramInboxService:
         self._lock = threading.Lock()
         self._messages = deque(maxlen=100)
         self._allowed_peer_ids = set()
+        self._peer_folders = {}
         self._matched_folders = []
         self._status = "not_configured"
         self._error = None
@@ -54,6 +55,7 @@ class TelegramInboxService:
         """Build an allow-list from the selected custom Telegram folders."""
         response = await self._client(functions.messages.GetDialogFiltersRequest())
         allowed_peer_ids = set()
+        peer_folders = {}
         matched_folders = []
 
         for dialog_filter in getattr(response, "filters", []):
@@ -80,8 +82,11 @@ class TelegramInboxService:
                 except (TypeError, ValueError):
                     continue
             allowed_peer_ids.update(folder_peer_ids)
+            for peer_id in folder_peer_ids:
+                peer_folders.setdefault(peer_id, []).append(str(title).strip())
 
         self._allowed_peer_ids = allowed_peer_ids
+        self._peer_folders = peer_folders
         self._matched_folders = matched_folders
 
     async def _connect(self):
@@ -142,8 +147,7 @@ class TelegramInboxService:
             return
 
     def _folders_for_peer(self, peer_id):
-        # A chat may belong to both allowed folders; report the configured scope.
-        return list(self._matched_folders)
+        return list(self._peer_folders.get(peer_id, []))
 
     def status(self):
         return {
