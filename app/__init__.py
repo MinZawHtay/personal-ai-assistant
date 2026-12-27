@@ -4,6 +4,7 @@ from app.config import Config
 from app.routes.chat import chat_bp, init_chat
 from app.routes.telegram import telegram_bp, init_telegram
 from app.routes.linkedin import linkedin_bp, init_linkedin
+from app.routes.planner import planner_bp
 from app.services.conversation import ConversationService
 from app.services.telegram_service import TelegramInboxService
 from app.services.gmail_service import GmailNotificationService
@@ -46,6 +47,7 @@ def create_app():
     app.register_blueprint(chat_bp)
     app.register_blueprint(telegram_bp)
     app.register_blueprint(linkedin_bp)
+    app.register_blueprint(planner_bp)
 
     @app.route("/")
     def index():
