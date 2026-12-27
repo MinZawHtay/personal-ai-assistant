@@ -176,6 +176,66 @@ async function executeSystemPower(action) {
     return data;
 }
 
+function parsePlannerTime(text) {
+    const match = String(text).match(/\\b(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)\\b/i);
+    if (!match) return null;
+    let hour = Number(match[1]);
+    const minute = Number(match[2] || 0);
+    if (hour < 1 || hour > 12 || minute > 59) return null;
+    const meridiem = match[3].toLowerCase();
+    hour = (hour % 12) + (meridiem === "pm" ? 12 : 0);
+    const due = new Date();
+    due.setHours(hour, minute, 0, 0);
+    if (due <= new Date()) due.setDate(due.getDate() + 1);
+    return due.toISOString();
+}
+
+async function handlePlannerCommand(message) {
+    const text = String(message || "").trim();
+    const taskMatch = text.match(/^add (?:a )?task(?:\s*:\s*|\s+)(.+)$/i);
+    const alarmMatch = text.match(/^(?:set (?:a )?(daily )?alarm for|wake me up at)\\s+(.+)$/i);
+    const reminderMatch = text.match(/^remind me to (.+?)\\s+at\\s+(.+)$/i);
+    let payload = null;
+    let confirmation = "";
+
+    if (taskMatch) {
+        payload = { kind: "task", title: taskMatch[1].trim(), priority: "normal" };
+        confirmation = "Task added to your day, sir.";
+    } else if (alarmMatch) {
+        const dueAt = parsePlannerTime(alarmMatch[2]);
+        if (!dueAt) return null;
+        payload = {
+            kind: "alarm",
+            title: "Wake up",
+            due_at: dueAt,
+            repeat_rule: alarmMatch[1] ? "daily" : "none"
+        };
+        confirmation = "Alarm set. I'll wake you up, sir.";
+    } else if (reminderMatch) {
+        const dueAt = parsePlannerTime(reminderMatch[2]);
+        if (!dueAt) return null;
+        payload = {
+            kind: "reminder",
+            title: reminderMatch[1].trim(),
+            due_at: dueAt,
+            repeat_rule: "none"
+        };
+        confirmation = "Reminder saved, sir.";
+    } else {
+        return null;
+    }
+
+    const response = await fetch("/api/planner/items", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Unable to save this planner item.");
+    return { type: "chat", response: confirmation };
+}
+
 async function handleSubmit(event) {
     event.preventDefault();
 
@@ -215,6 +275,12 @@ async function handleSubmit(event) {
             if (powerAction === "shutdown" && typeof window.jarvisSpeak === "function") {
                 window.jarvisSpeak("Shutting down now, sir.");
             }
+            return;
+        }
+
+        const plannerResponse = await handlePlannerCommand(message);
+        if (plannerResponse) {
+            handleResponse(plannerResponse);
             return;
         }
 
