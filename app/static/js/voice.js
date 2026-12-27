@@ -197,7 +197,7 @@
         const wakeMatch = phrase.match(/\bhey[\s,.-]*jarvis\b/i);
         if (wakeMatch) {
             const command = phrase.slice(wakeMatch.index + wakeMatch[0].length).trim()
-                .replace(/^[,.:;\\s]+/, "");
+                .replace(/^[,.:;\s]+/, "");
             if (command) {
                 queueInterimCommand(command);
             } else if (!wakeArmed) {
