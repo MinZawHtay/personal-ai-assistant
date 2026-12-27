@@ -32,8 +32,9 @@ def gmail_connect():
     if gmail_service is None:
         return jsonify({"error": "Gmail service is unavailable."}), 503
     try:
-        url, state = gmail_service.build_authorization_url(_redirect_uri())
+        url, state, code_verifier = gmail_service.build_authorization_url(_redirect_uri())
         session["gmail_oauth_state"] = state
+        session["gmail_oauth_code_verifier"] = code_verifier
         return redirect(url)
     except FileNotFoundError as exc:
         return jsonify({"error": str(exc)}), 400
@@ -44,6 +45,7 @@ def gmail_connect():
 @linkedin_bp.route("/api/gmail/callback", methods=["GET"])
 def gmail_callback():
     expected_state = session.pop("gmail_oauth_state", None)
+    code_verifier = session.pop("gmail_oauth_code_verifier", None)
     received_state = request.args.get("state")
     if not expected_state or not received_state or expected_state != received_state:
         return "Google authorization state validation failed. Please reconnect from JARVIS.", 400
@@ -54,6 +56,7 @@ def gmail_callback():
             _redirect_uri(),
             expected_state,
             request.url,
+            code_verifier,
         )
         return redirect("/?gmail=connected")
     except Exception:
