@@ -1,5 +1,6 @@
 
 import shutil
+import subprocess
 
 from flask import Blueprint, jsonify, request, session, Response
 
@@ -176,6 +177,48 @@ def chat():
         return jsonify({
             "error": "Unable to process your request."
         }), 500
+
+
+@chat_bp.route("/api/system/power", methods=["POST"])
+def system_power():
+    """Run one of the explicitly allowlisted local desktop power actions."""
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        return jsonify({"error": "Local access only."}), 403
+
+    if not request.is_json:
+        return jsonify({"error": "JSON required."}), 400
+
+    action = (request.get_json(silent=True) or {}).get("action")
+    commands = {
+        "lock": ["loginctl", "lock-session"],
+        "shutdown": ["systemctl", "poweroff"],
+    }
+    command = commands.get(action)
+    if not command:
+        return jsonify({"error": "Unsupported system action."}), 400
+
+    if not shutil.which(command[0]):
+        return jsonify({"error": f"{command[0]} is not installed."}), 503
+
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or "Command failed.").strip()
+            return jsonify({"error": detail[:300]}), 500
+        return jsonify({"status": "ok", "action": action})
+    except subprocess.TimeoutExpired:
+        # A successful shutdown may terminate the process before it can reply.
+        if action == "shutdown":
+            return jsonify({"status": "accepted", "action": action})
+        return jsonify({"error": "The desktop lock command timed out."}), 504
+    except Exception:
+        return jsonify({"error": "Unable to execute the system command."}), 500
 
 
 @chat_bp.route("/api/voice", methods=["POST"])
