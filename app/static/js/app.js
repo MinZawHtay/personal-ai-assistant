@@ -863,6 +863,52 @@ function addCopyButtons(container) {
 // LOADING INDICATOR
 // ==========================================
 
+function setupBatteryMonitor() {
+    if (!("getBattery" in navigator)) {
+        console.info("Battery Status API is not available in this browser.");
+        return;
+    }
+    navigator.getBattery().then((battery) => {
+        let lastChargingState = battery.charging;
+        const announced = new Set();
+        const announce = (message) => {
+            showToast(message);
+            const voiceState = typeof window.jarvisVoiceState === "function" ? window.jarvisVoiceState() : null;
+            if (voiceState && voiceState.voiceOutputEnabled && typeof window.jarvisSpeak === "function") {
+                window.jarvisSpeak(message);
+            }
+        };
+        const checkBattery = () => {
+            const percent = Math.round(battery.level * 100);
+            if (battery.charging) { announced.clear(); return; }
+            if (percent <= 10 && !announced.has(10)) {
+                announced.add(10);
+                announce("Urgent alert, sir. Your laptop battery is at " + percent + " percent. Please connect the charger now.");
+            } else if (percent <= 20 && !announced.has(20)) {
+                announced.add(20);
+                announce("Sir, your laptop battery is low. Current battery level is " + percent + " percent. Please connect the charger.");
+            }
+            if (percent > 20) announced.delete(20);
+            if (percent > 10) announced.delete(10);
+        };
+        battery.addEventListener("levelchange", checkBattery);
+        battery.addEventListener("chargingchange", () => {
+            if (battery.charging !== lastChargingState) {
+                lastChargingState = battery.charging;
+                if (battery.charging) {
+                    announce("Charger connected, sir. Your laptop is charging.");
+                    announced.clear();
+                } else {
+                    announce("Charger disconnected, sir.");
+                    checkBattery();
+                }
+            }
+        });
+        checkBattery();
+        console.info("JARVIS battery monitoring is active.");
+    }).catch((error) => console.warn("Unable to access laptop battery status:", error));
+}
+
 function setLoading(loading) {
     isSending = loading;
     const voiceState = typeof window.jarvisVoiceState === "function"
