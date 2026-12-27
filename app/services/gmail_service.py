@@ -192,23 +192,48 @@ class GmailNotificationService:
             body = html.unescape(body)
         return re.sub(r"[ \t]+", " ", body).strip()[:6000]
 
+    @staticmethod
+    def _decode_gmail_data(data):
+        if not data:
+            return ""
+        decoded = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+        return decoded.decode("utf-8", errors="replace")
+
+    @classmethod
+    def _extract_gmail_payload(cls, payload):
+        plain_parts = []
+        html_parts = []
+
+        def walk(part):
+            mime_type = part.get("mimeType", "")
+            data = part.get("body", {}).get("data")
+            if data:
+                content = cls._decode_gmail_data(data)
+                if mime_type == "text/plain":
+                    plain_parts.append(content)
+                elif mime_type == "text/html":
+                    html_parts.append(content)
+            for child in part.get("parts", []) or []:
+                walk(child)
+
+        walk(payload or {})
+        if plain_parts:
+            return "\n".join(plain_parts)
+        body = "\n".join(html_parts)
+        body = re.sub(r"(?is)<(script|style).*?>.*?</\1>", " ", body)
+        body = re.sub(r"(?s)<[^>]+>", " ", body)
+        return html.unescape(body)
+
     def _parse_message(self, raw):
-        payload = raw.get("raw")
-        if payload:
-            decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
-            parsed = message_from_bytes(decoded)
-            subject = self._decode_header(parsed.get("Subject"))
-            sender = self._decode_header(parsed.get("From"))
-            date = self._decode_header(parsed.get("Date"))
-            body = self._extract_body(parsed)
-        else:
-            headers = {
-                item.get("name", "").lower(): item.get("value", "")
-                for item in raw.get("payload", {}).get("headers", [])
-            }
-            subject = headers.get("subject", "")
-            sender = headers.get("from", "")
-            date = headers.get("date", "")
+        headers = {
+            item.get("name", "").lower(): item.get("value", "")
+            for item in raw.get("payload", {}).get("headers", [])
+        }
+        subject = self._decode_header(headers.get("subject", ""))
+        sender = self._decode_header(headers.get("from", ""))
+        date = self._decode_header(headers.get("date", ""))
+        body = self._extract_gmail_payload(raw.get("payload", {}))
+        if not body:
             body = raw.get("snippet", "")
 
         combined = subject + "\n" + body
@@ -224,7 +249,7 @@ class GmailNotificationService:
             "sender": sender[:300],
             "date": date[:200],
             "snippet": raw.get("snippet", "")[:1000],
-            "body": body,
+            "body": re.sub(r"[ \t]+", " ", body).strip()[:6000],
             "profile_url": profile_match.group(0) if profile_match else None,
         }
 
