@@ -365,9 +365,12 @@ class DesktopService:
         if not url or not url.startswith("https://www.youtube.com/watch?"):
             return "Invalid YouTube video URL."
 
+        # Support both Google Chrome and Ubuntu's Chromium package.
         chrome = (
             shutil.which("google-chrome")
             or shutil.which("google-chrome-stable")
+            or shutil.which("chromium")
+            or shutil.which("chromium-browser")
         )
 
         if not chrome:
@@ -529,7 +532,7 @@ class DesktopService:
         return None
 
     def _youtube_playback_action(self, action):
-        """Control Chrome's YouTube media session, with a tab-targeted fallback."""
+        """Set YouTube playback state using its tab-targeted K shortcut."""
         result = self._run(["playerctl", "-l"])
         players = (
             [
@@ -542,13 +545,21 @@ class DesktopService:
             else []
         )
 
-        # Prefer the browser's media session; it does not depend on which tab is focused.
+        # Use MPRIS only to read the current state. Chromium may return exit code
+        # zero for a command even when it did not actually change YouTube playback.
+        current_state = None
         for player in players:
-            control = self._run(["playerctl", "-p", player, action])
-            if control and control.returncode == 0:
-                return None
+            status = self._run(["playerctl", "-p", player, "status"])
+            if status and status.returncode == 0:
+                current_state = status.stdout.strip()
+                break
 
-        # If MPRIS is unavailable, find the YouTube tab and use YouTube's K shortcut.
+        if action == "play" and current_state == "Playing":
+            return None
+        if action == "pause" and current_state == "Paused":
+            return None
+
+        # YouTube's K shortcut toggles playback on the specifically activated tab.
         return self._youtube_browser_shortcut("k")
 
 
