@@ -389,6 +389,15 @@
     }
 
     window.jarvisSpeak = (text) => speakText(text);
+    window.jarvisSpeakAlarm = (text) => speakText(text, true);
+    window.jarvisStopSpeaking = () => {
+        if (audioPlayer) {
+            audioPlayer.pause();
+            audioPlayer.currentTime = 0;
+        }
+        isSpeaking = false;
+        if (wakeEnabled) restartRecognition();
+    };
     window.jarvisVoiceState = () => ({
         wakeEnabled,
         voiceOutputEnabled,
