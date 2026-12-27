@@ -44,7 +44,7 @@ class SystemControlService:
                     ["pactl", "get-sink-volume", "@DEFAULT_SINK@"],
                     "Volume lookup",
                 )
-                match = re.search(r"/\\s*(\\d+)%", output)
+                match = re.search(r"/\s*(\d+)%", output)
                 if not match:
                     raise RuntimeError("Unable to read the current output volume.")
                 current = int(match.group(1))
