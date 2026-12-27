@@ -19,7 +19,7 @@ from app.config import BASE_DIR, Config
 
 
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
-LINKEDIN_QUERY = "from:(linkedin.com) newer_than:14d"
+LINKEDIN_QUERY = "from:(linkedin.com)"
 
 
 class GmailNotificationService:
@@ -38,6 +38,9 @@ class GmailNotificationService:
         try:
             data = json.loads(self.seen_file.read_text(encoding="utf-8"))
             if isinstance(data, dict):
+                # Older versions marked all existing LinkedIn emails as seen.
+                if not data.get("history_scan_enabled"):
+                    return set(), False
                 return set(data.get("ids", [])), bool(data.get("initialized"))
             if isinstance(data, list):
                 return set(data), bool(data)
@@ -50,6 +53,7 @@ class GmailNotificationService:
         temp_file.write_text(
             json.dumps({
                 "initialized": self._baseline_initialized,
+                "history_scan_enabled": True,
                 "ids": sorted(self._seen_ids),
             }),
             encoding="utf-8",
@@ -133,17 +137,9 @@ class GmailNotificationService:
         )
 
     def _initialize_baseline(self, credentials):
-        """Record existing LinkedIn emails so only subsequent notifications alert."""
-        gmail = self._gmail(credentials)
-        response = gmail.users().messages().list(
-            userId="me",
-            q=LINKEDIN_QUERY,
-            maxResults=100,
-        ).execute()
+        """Enable historical LinkedIn email scanning instead of skipping old mail."""
         with self._lock:
-            self._seen_ids.update(
-                item["id"] for item in response.get("messages", [])
-            )
+            self._seen_ids.clear()
             self._baseline_initialized = True
             self._save_seen_ids()
 
@@ -281,10 +277,8 @@ class GmailNotificationService:
 
         with self._lock:
             if not self._baseline_initialized:
-                self._seen_ids.update(item["id"] for item in listed)
                 self._baseline_initialized = True
                 self._save_seen_ids()
-                return {"status": "connected", "messages": []}
             unseen = [item for item in listed if item["id"] not in self._seen_ids]
 
         notifications = []
