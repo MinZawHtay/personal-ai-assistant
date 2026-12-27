@@ -1,17 +1,18 @@
 """Personal Telegram account integration using a local Telethon session."""
 
 import asyncio
-import os
 import threading
 from collections import deque
-from pathlib import Path
 
-from telethon import TelegramClient, events
+from telethon import TelegramClient, events, functions, utils
 
 from app.config import BASE_DIR, Config
 
 
 class TelegramInboxService:
+    # Only chats explicitly included in these Telegram folders are monitored.
+    ALLOWED_FOLDER_NAMES = {"personal", "umg"}
+
     def __init__(self):
         self.api_id = Config.TELEGRAM_API_ID
         self.api_hash = Config.TELEGRAM_API_HASH
@@ -22,6 +23,8 @@ class TelegramInboxService:
         self._client = None
         self._lock = threading.Lock()
         self._messages = deque(maxlen=100)
+        self._allowed_peer_ids = set()
+        self._matched_folders = []
         self._status = "not_configured"
         self._error = None
 
@@ -47,6 +50,40 @@ class TelegramInboxService:
         else:
             self._loop.close()
 
+    async def _load_allowed_folders(self):
+        """Build an allow-list from the selected custom Telegram folders."""
+        response = await self._client(functions.messages.GetDialogFiltersRequest())
+        allowed_peer_ids = set()
+        matched_folders = []
+
+        for dialog_filter in getattr(response, "filters", []):
+            title = getattr(dialog_filter, "title", "")
+            title = getattr(title, "text", title)
+            folder_name = str(title).strip().casefold()
+            if folder_name not in self.ALLOWED_FOLDER_NAMES:
+                continue
+
+            matched_folders.append(str(title).strip())
+            included = list(getattr(dialog_filter, "include_peers", []) or [])
+            included.extend(getattr(dialog_filter, "pinned_peers", []) or [])
+            excluded = list(getattr(dialog_filter, "exclude_peers", []) or [])
+
+            folder_peer_ids = set()
+            for peer in included:
+                try:
+                    folder_peer_ids.add(utils.get_peer_id(peer))
+                except (TypeError, ValueError):
+                    continue
+            for peer in excluded:
+                try:
+                    folder_peer_ids.discard(utils.get_peer_id(peer))
+                except (TypeError, ValueError):
+                    continue
+            allowed_peer_ids.update(folder_peer_ids)
+
+        self._allowed_peer_ids = allowed_peer_ids
+        self._matched_folders = matched_folders
+
     async def _connect(self):
         try:
             self._client = TelegramClient(
@@ -54,24 +91,33 @@ class TelegramInboxService:
                 int(self.api_id),
                 self.api_hash,
             )
-            self._client.add_event_handler(
-                self._on_new_message,
-                events.NewMessage(incoming=True),
-            )
             await self._client.connect()
             if not await self._client.is_user_authorized():
                 self._status = "login_required"
                 self._error = "Run python scripts/telegram_login.py to authorize this account."
                 await self._client.disconnect()
                 return
+
+            # Fail closed: do not monitor any chats unless both requested folders
+            # can be found and their explicitly included peers can be loaded.
+            await self._load_allowed_folders()
+            self._client.add_event_handler(
+                self._on_new_message,
+                events.NewMessage(incoming=True),
+            )
             self._status = "connected"
             self._error = None
         except Exception as exc:
             self._status = "error"
             self._error = str(exc)
+            if self._client and self._client.is_connected():
+                await self._client.disconnect()
 
     async def _on_new_message(self, event):
         try:
+            if int(event.chat_id) not in self._allowed_peer_ids:
+                return
+
             sender = await event.get_sender()
             first = getattr(sender, "first_name", "") or ""
             last = getattr(sender, "last_name", "") or ""
@@ -87,6 +133,7 @@ class TelegramInboxService:
                 "username": username,
                 "text": event.raw_text or "[Media message]",
                 "date": event.message.date.isoformat(),
+                "folders": self._folders_for_peer(int(event.chat_id)),
             }
             with self._lock:
                 self._messages.append(item)
@@ -94,11 +141,17 @@ class TelegramInboxService:
             # A malformed update must not stop the listener.
             return
 
+    def _folders_for_peer(self, peer_id):
+        # A chat may belong to both allowed folders; report the configured scope.
+        return list(self._matched_folders)
+
     def status(self):
         return {
             "status": self._status,
             "configured": bool(self.api_id and self.api_hash),
             "error": self._error,
+            "monitored_folders": self._matched_folders,
+            "monitored_chat_count": len(self._allowed_peer_ids),
         }
 
     def drain_messages(self):
@@ -110,6 +163,8 @@ class TelegramInboxService:
     async def _send_message(self, chat_id, text, reply_to=None):
         if not self._client or not await self._client.is_user_authorized():
             raise RuntimeError("Telegram is not connected.")
+        if int(chat_id) not in self._allowed_peer_ids:
+            raise RuntimeError("Replies are restricted to chats in Personal or UMG folders.")
         await self._client.send_message(
             int(chat_id),
             text,
