@@ -278,6 +278,17 @@ async function handleSubmit(event) {
             return;
         }
 
+        if (/^(?:jarvis[, ]*)?stop alarm$/i.test(message.trim())) {
+            window.dispatchEvent(new Event("jarvis-stop-alarm"));
+            appendMessage("assistant", "Alarm stopped, sir.");
+            return;
+        }
+        if (/^(?:jarvis[, ]*)?snooze alarm$/i.test(message.trim())) {
+            window.dispatchEvent(new Event("jarvis-snooze-alarm"));
+            appendMessage("assistant", "Snoozing for five minutes, sir.");
+            return;
+        }
+
         const plannerResponse = await handlePlannerCommand(message);
         if (plannerResponse) {
             handleResponse(plannerResponse);
