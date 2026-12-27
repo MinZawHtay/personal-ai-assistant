@@ -89,31 +89,7 @@ class MainActivity : ComponentActivity() {
             if (granted) launchSpeechRecognition()
             else Toast.makeText(this, "Microphone permission is required for voice input.", Toast.LENGTH_LONG).show()
         }
-        tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val engine = tts
-                val preferred = engine?.setLanguage(Locale.getDefault()) ?: TextToSpeech.LANG_NOT_SUPPORTED
-                val fallback = if (preferred == TextToSpeech.LANG_MISSING_DATA ||
-                    preferred == TextToSpeech.LANG_NOT_SUPPORTED
-                ) engine?.setLanguage(Locale.US) ?: TextToSpeech.LANG_NOT_SUPPORTED else preferred
-                ttsReady.value = fallback != TextToSpeech.LANG_MISSING_DATA &&
-                    fallback != TextToSpeech.LANG_NOT_SUPPORTED
-                engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) {}
-                    override fun onError(utteranceId: String?) {
-                        runOnUiThread {
-                            Toast.makeText(this@MainActivity, "Text-to-speech failed. Check your phone's speech engine.", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                })
-            } else {
-                ttsReady.value = false
-                runOnUiThread {
-                    Toast.makeText(this, "Text-to-speech engine is unavailable.", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
+
 
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -157,6 +133,50 @@ class MainActivity : ComponentActivity() {
                 voiceReady = ttsReady.value
             )
         }
+    }
+
+    private fun initializeTextToSpeech() {
+        ttsReady.value = false
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+
+        lateinit var engine: TextToSpeech
+        engine = TextToSpeech(this) { status ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (status != TextToSpeech.SUCCESS) {
+                    ttsReady.value = false
+                    Toast.makeText(this, "Android could not initialize a Text-to-speech engine. Check Preferred engine.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+
+                // Use a predictable voice locale instead of the phone's possibly unsupported locale.
+                val languageStatus = engine.setLanguage(Locale.US)
+                val ready = languageStatus >= TextToSpeech.LANG_AVAILABLE
+                ttsReady.value = ready
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {}
+                    override fun onError(utteranceId: String?) {
+                        runOnUiThread {
+                            ttsReady.value = false
+                            Toast.makeText(this@MainActivity, "Text-to-speech playback failed. Check the selected speech engine and voice data.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                })
+                if (!ready) {
+                    Toast.makeText(this, "English voice data is missing. Install voice data in Text-to-speech settings.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        tts = engine
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Re-check the engine after returning from Android TTS settings or installing voice data.
+        initializeTextToSpeech()
     }
 
     private fun launchSpeechRecognition() {
