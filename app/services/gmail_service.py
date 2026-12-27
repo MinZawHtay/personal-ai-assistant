@@ -220,6 +220,7 @@ class GmailNotificationService:
         if plain_parts:
             return "\n".join(plain_parts)
         body = "\n".join(html_parts)
+        body = re.sub(r'(?is)<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>', r' \1 ', body)
         body = re.sub(r"(?is)<(script|style).*?>.*?</\1>", " ", body)
         body = re.sub(r"(?s)<[^>]+>", " ", body)
         return html.unescape(body)
