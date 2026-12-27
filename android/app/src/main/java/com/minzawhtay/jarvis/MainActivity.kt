@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -35,8 +36,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +72,8 @@ class MainActivity : ComponentActivity() {
     private var speechLauncher: androidx.activity.result.ActivityResultLauncher<Intent>? = null
     private var speechCallback: ((String) -> Unit)? = null
     private var tts: TextToSpeech? = null
+    private val ttsReady = mutableStateOf(false)
+    private lateinit var microphonePermissionLauncher: androidx.activity.result.ActivityResultLauncher<String>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,10 +82,37 @@ class MainActivity : ComponentActivity() {
             if (result.resultCode == RESULT_OK) {
                 val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
                 if (!spoken.isNullOrBlank()) speechCallback?.invoke(spoken)
+                else Toast.makeText(this, "I didn't catch that. Please try again.", Toast.LENGTH_SHORT).show()
             }
         }
+        microphonePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) launchSpeechRecognition()
+            else Toast.makeText(this, "Microphone permission is required for voice input.", Toast.LENGTH_LONG).show()
+        }
         tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) tts?.language = Locale.UK
+            if (status == TextToSpeech.SUCCESS) {
+                val engine = tts
+                val preferred = engine?.setLanguage(Locale.getDefault()) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                val fallback = if (preferred == TextToSpeech.LANG_MISSING_DATA ||
+                    preferred == TextToSpeech.LANG_NOT_SUPPORTED
+                ) engine?.setLanguage(Locale.US) ?: TextToSpeech.LANG_NOT_SUPPORTED else preferred
+                ttsReady.value = fallback != TextToSpeech.LANG_MISSING_DATA &&
+                    fallback != TextToSpeech.LANG_NOT_SUPPORTED
+                engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {}
+                    override fun onError(utteranceId: String?) {
+                        runOnUiThread {
+                            Toast.makeText(this@MainActivity, "Text-to-speech failed. Check your phone's speech engine.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                })
+            } else {
+                ttsReady.value = false
+                runOnUiThread {
+                    Toast.makeText(this, "Text-to-speech engine is unavailable.", Toast.LENGTH_LONG).show()
+                }
+            }
         }
 
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -99,25 +131,39 @@ class MainActivity : ComponentActivity() {
                         .putString("mobile_token", token.trim())
                         .apply()
                 },
-                onSpeak = { text -> tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-reply") },
+                onSpeak = { text ->
+                    if (ttsReady.value) {
+                        val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-reply")
+                        if (result == TextToSpeech.ERROR) {
+                            Toast.makeText(this, "Couldn't start voice playback. Check Text-to-speech settings.", Toast.LENGTH_LONG).show()
+                        }
+                    } else {
+                        Toast.makeText(this, "JARVIS voice is still starting or unavailable. Check Android Text-to-speech settings.", Toast.LENGTH_LONG).show()
+                    }
+                },
                 onListen = { callback ->
                     speechCallback = callback
                     if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 851)
-                        Toast.makeText(this, "Allow microphone access, then tap the mic again.", Toast.LENGTH_LONG).show()
+                        microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     } else {
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS")
-                        }
-                        runCatching { speechLauncher?.launch(intent) }
-                            .onFailure { Toast.makeText(this, "Speech recognition is unavailable.", Toast.LENGTH_SHORT).show() }
+                        launchSpeechRecognition()
                     }
                 },
                 onSetAlarm = { showAlarmPicker() }
             )
         }
+    }
+
+    private fun launchSpeechRecognition() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS")
+        }
+        runCatching { speechLauncher?.launch(intent) }
+            .onFailure {
+                Toast.makeText(this, "No speech recognition app is available. Install or enable Google Speech Services.", Toast.LENGTH_LONG).show()
+            }
     }
 
     private fun showAlarmPicker() {
@@ -182,10 +228,29 @@ private fun JarvisScreen(
     var mobileToken by remember { mutableStateOf(initialToken) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Backend not connected") }
+    var status by remember { mutableStateOf("Not connected") }
+    var showToken by remember { mutableStateOf(false) }
+    var settingsSaved by remember { mutableStateOf(initialUrl.isNotBlank() && initialToken.isNotBlank()) }
     var conversationId by remember { mutableStateOf<String?>(null) }
     val lines = remember { mutableStateListOf<ChatLine>() }
     val scope = rememberCoroutineScope()
+
+    fun verifyConnection() {
+        scope.launch {
+            status = "Connecting…"
+            try {
+                val ok = withContext(Dispatchers.IO) { JarvisApi.health(backendUrl, mobileToken) }
+                status = if (ok) "Connected to JARVIS" else "Backend unavailable"
+                settingsSaved = true
+            } catch (error: Exception) {
+                status = "Connection failed: ${error.message ?: "Check Wi-Fi and settings"}"
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (backendUrl.isNotBlank() && mobileToken.isNotBlank()) verifyConnection()
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = ReactorCyan,
@@ -216,7 +281,7 @@ private fun JarvisScreen(
                         value = backendUrl,
                         onValueChange = { backendUrl = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("HTTPS backend URL") },
+                        label = { Text("Backend URL (local Wi-Fi)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
                     )
@@ -226,27 +291,39 @@ private fun JarvisScreen(
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Private mobile API token") },
                         singleLine = true,
-                        visualTransformation = PasswordVisualTransformation()
+                        visualTransformation = if (showToken) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            TextButton(onClick = { showToken = !showToken }) {
+                                Text(if (showToken) "Hide" else "Show", color = ReactorCyan)
+                            }
+                        }
                     )
+                    if (settingsSaved) {
+                        Text("Private token is stored encrypted on this phone.", color = Color.LightGray, fontSize = 10.sp)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
                             onSaveSettings(backendUrl, mobileToken)
-                            status = "Settings saved on this device"
-                        }) { Text("Save securely") }
+                            settingsSaved = true
+                            verifyConnection()
+                        }) { Text("Save & Connect") }
                         Button(onClick = {
                             onSaveSettings(backendUrl, mobileToken)
-                            scope.launch {
-                                status = "Connecting…"
-                                try {
-                                    val ok = withContext(Dispatchers.IO) { JarvisApi.health(backendUrl, mobileToken) }
-                                    status = if (ok) "JARVIS backend online" else "Backend unavailable"
-                                } catch (error: Exception) {
-                                    status = error.message ?: "Connection failed"
-                                }
-                            }
-                        }, colors = ButtonDefaults.buttonColors(containerColor = PanelNavy)) { Text("Test") }
+                            settingsSaved = true
+                            verifyConnection()
+                        }, colors = ButtonDefaults.buttonColors(containerColor = PanelNavy)) { Text("Reconnect") }
                     }
-                    Text(status, color = if (status.contains("online", true)) ReactorCyan else Color.LightGray, fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (status == "Connected to JARVIS") "●" else "○",
+                            color = if (status == "Connected to JARVIS") ReactorCyan else Color.LightGray,
+                            fontSize = 16.sp
+                        )
+                        Column {
+                            Text(status, color = if (status == "Connected to JARVIS") ReactorCyan else Color.LightGray, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            if (backendUrl.isNotBlank()) Text(backendUrl, color = Color.LightGray, fontSize = 10.sp)
+                        }
+                    }
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -280,7 +357,7 @@ private fun JarvisScreen(
                             if (!line.fromUser) {
                                 Button(
                                     onClick = { onSpeak(line.text) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                                    colors = ButtonDefaults.buttonColors(containerColor = PanelNavy),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                                 ) { Text("▶ Speak reply", color = ReactorCyan, fontSize = 11.sp) }
                             }
