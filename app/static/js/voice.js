@@ -130,7 +130,7 @@
             audioPlayer.onended = () => {
                 URL.revokeObjectURL(audioUrl);
                 isSpeaking = false;
-                setStatus(wakeEnabled ? "Jarvis is listening" : "Voice ready");
+                setStatus(wakeEnabled ? (wakeArmed ? "Listening for command" : "Listening for Hey Jarvis") : "Voice ready");
                 if (window.jarvisSetMode) window.jarvisSetMode(wakeEnabled ? "listening" : "idle");
                 restartRecognition();
             };
@@ -167,7 +167,8 @@
 
         clearTimeout(interimCommandTimer);
         pendingInterimCommand = "";
-        wakeArmed = false;
+        // Keep command mode armed after the first wake phrase so the user can
+        // continue speaking naturally without repeating "Hey Jarvis" each time.
         messageInput.value = command;
         chatForm.requestSubmit();
     }
@@ -219,7 +220,7 @@
         if (wakeMatch) {
             const command = phrase.slice(wakeMatch.index + wakeMatch[0].length).trim()
                 .replace(/^[,.:;\s]+/, "");
-            wakeArmed = !command;
+            wakeArmed = true;
             setStatus(command ? "Command received" : "Yes? Speak your command");
 
             if (command) {
@@ -231,7 +232,6 @@
         }
 
         if (wakeArmed) {
-            wakeArmed = false;
             setStatus("Processing your command");
             submitSpokenCommand(phrase);
         }
