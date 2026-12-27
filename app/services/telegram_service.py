@@ -1,7 +1,11 @@
 """Personal Telegram account integration using a local Telethon session."""
 
 import asyncio
+import re
 import threading
+from urllib.parse import parse_qs, urlparse
+
+import requests
 from collections import deque
 
 from telethon import TelegramClient, events, functions, utils
@@ -118,6 +122,48 @@ class TelegramInboxService:
             if self._client and self._client.is_connected():
                 await self._client.disconnect()
 
+    @staticmethod
+    def _youtube_metadata_from_text(text):
+        """Resolve YouTube links to safe display metadata using YouTube oEmbed."""
+        videos = []
+        seen_ids = set()
+        for candidate in (text or "").split():
+            url = candidate.strip("<>\"'").rstrip(".,!?;:)]}")
+            if not url.lower().startswith(("https://", "http://")):
+                continue
+            try:
+                parsed = urlparse(url)
+                host = (parsed.hostname or "").lower()
+                if host not in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtu.be"}:
+                    continue
+                video_id = ""
+                if host.endswith("youtu.be"):
+                    video_id = parsed.path.strip("/").split("/")[0]
+                elif parsed.path == "/watch":
+                    video_id = parse_qs(parsed.query).get("v", [""])[0]
+                elif parsed.path.startswith(("/shorts/", "/embed/", "/live/")):
+                    parts = parsed.path.strip("/").split("/")
+                    video_id = parts[1] if len(parts) > 1 else ""
+                if not video_id or video_id in seen_ids or not re.fullmatch("[A-Za-z0-9_-]{6,}", video_id):
+                    continue
+                canonical_url = "https://www.youtube.com/watch?v=" + video_id
+                response = requests.get("https://www.youtube.com/oembed", params={"url": canonical_url, "format": "json"}, timeout=5)
+                response.raise_for_status()
+                metadata = response.json()
+                videos.append({
+                    "video_id": video_id,
+                    "title": str(metadata.get("title") or "YouTube video")[:300],
+                    "channel": str(metadata.get("author_name") or "Unknown channel")[:160],
+                    "thumbnail": str(metadata.get("thumbnail_url") or ""),
+                    "youtube_url": canonical_url,
+                })
+                seen_ids.add(video_id)
+                if len(videos) >= 3:
+                    break
+            except (requests.RequestException, ValueError, TypeError):
+                continue
+        return videos
+
     async def _on_new_message(self, event):
         try:
             if int(event.chat_id) not in self._allowed_peer_ids:
@@ -139,6 +185,7 @@ class TelegramInboxService:
                 "text": event.raw_text or "[Media message]",
                 "date": event.message.date.isoformat(),
                 "folders": self._folders_for_peer(int(event.chat_id)),
+                "youtube_videos": await asyncio.to_thread(self._youtube_metadata_from_text, event.raw_text or ""),
             }
             with self._lock:
                 self._messages.append(item)
