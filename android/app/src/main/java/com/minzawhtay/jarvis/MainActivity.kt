@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onSetAlarm = { showAlarmPicker() },
                 onOpenVoiceSettings = {
-                    runCatching { startActivity(Intent(Settings.ACTION_TTS_SETTINGS)) }
+                    runCatching { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
                         .onFailure { startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
                 },
                 voiceReady = ttsReady.value
