@@ -1,4 +1,3 @@
-
 import os
 from pathlib import Path
 from dotenv import load_dotenv
@@ -16,6 +15,9 @@ class Config:
     )
     SECRET_KEY = os.getenv("SECRET_KEY")
     YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY")
+    TELEGRAM_API_ID = os.getenv("TELEGRAM_API_ID")
+    TELEGRAM_API_HASH = os.getenv("TELEGRAM_API_HASH")
+    TELEGRAM_PHONE = os.getenv("TELEGRAM_PHONE")
 
     @classmethod
     def validate(cls):
