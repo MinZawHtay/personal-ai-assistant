@@ -42,8 +42,12 @@ import { GLTFLoader } from "/static/vendor/three/examples/jsm/loaders/GLTFLoader
 
     // CLOCK
     const updateClock = () => {
-        const now = new Date().toLocaleTimeString("en-GB", {
-            hour12: false
+        const now = new Date().toLocaleTimeString("en-US", {
+            timeZone: "Asia/Yangon",
+            hour: "numeric",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: true
         });
 
         if (clock) clock.textContent = now;
