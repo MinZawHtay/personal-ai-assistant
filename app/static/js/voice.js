@@ -16,6 +16,26 @@
     let pendingInterimCommand = "";
     let lastSubmittedCommand = "";
     let lastSubmittedAt = 0;
+    let hasGreetedThisSession = false;
+
+    function getTimeBasedGreeting() {
+        const hourText = new Intl.DateTimeFormat("en-US", {
+            timeZone: "Asia/Yangon",
+            hour: "2-digit",
+            hourCycle: "h23"
+        }).format(new Date());
+        const hour = Number(hourText);
+        if (hour >= 5 && hour < 12) return "Good morning, sir. JARVIS is online and ready to assist you.";
+        if (hour >= 12 && hour < 17) return "Good afternoon, sir. JARVIS is online and ready to assist you.";
+        if (hour >= 17 && hour < 21) return "Good evening, sir. JARVIS is online and ready to assist you.";
+        return "Good night, sir. JARVIS is online and ready to assist you.";
+    }
+
+    function greetOnce() {
+        if (hasGreetedThisSession) return;
+        hasGreetedThisSession = true;
+        speakText(getTimeBasedGreeting());
+    }
 
     const wakeButton = document.getElementById("jarvis-wake-toggle");
     const voiceButton = document.getElementById("jarvis-voice-toggle");
@@ -324,6 +344,7 @@
         try {
             recognition.start();
             setStatus("Listening for “Hey Jarvis”");
+            greetOnce();
         } catch (error) {
             setStatus("Starting microphone…");
         }
@@ -355,7 +376,7 @@
             updateButtons();
             setStatus(voiceOutputEnabled ? "British voice enabled" : "Voice output disabled");
             if (voiceOutputEnabled) {
-                speakText("JARVIS voice online.");
+                greetOnce();
             } else {
                 if (audioPlayer) {
                     audioPlayer.pause();
