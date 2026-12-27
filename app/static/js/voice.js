@@ -10,6 +10,8 @@
     let audioContext = null;
     let audioAnalyser = null;
     let restartTimer = null;
+    let transcriptBuffer = "";
+    let transcriptFlushTimer = null;
 
     const wakeButton = document.getElementById("jarvis-wake-toggle");
     const voiceButton = document.getElementById("jarvis-voice-toggle");
@@ -160,7 +162,7 @@
         const phrase = transcript.trim();
         if (!phrase) return;
 
-        const wakeMatch = phrase.match(/\bhey\s+jarvis\b/i);
+        const wakeMatch = phrase.match(/\bhey[\s,.-]*jarvis\b/i);
         if (wakeMatch) {
             const command = phrase.slice(wakeMatch.index + wakeMatch[0].length).trim()
                 .replace(/^[,.:;\s]+/, "");
@@ -182,6 +184,29 @@
         }
     }
 
+    // Chrome may split "Hey Jarvis" into separate final recognition results.
+    // Buffer short consecutive fragments so the wake phrase is matched as a whole.
+    function queueTranscript(transcript) {
+        const fragment = String(transcript || "").trim();
+        if (!fragment) return;
+
+        transcriptBuffer = [transcriptBuffer, fragment].filter(Boolean).join(" ").trim();
+        clearTimeout(transcriptFlushTimer);
+
+        if (/\bhey[\s,.-]*jarvis\b/i.test(transcriptBuffer)) {
+            const combined = transcriptBuffer;
+            transcriptBuffer = "";
+            handleTranscript(combined);
+            return;
+        }
+
+        transcriptFlushTimer = setTimeout(() => {
+            const combined = transcriptBuffer;
+            transcriptBuffer = "";
+            if (combined) handleTranscript(combined);
+        }, 1200);
+    }
+
     function enableWakeWord() {
         if (!Recognition) {
             notify("Speech recognition is not supported in this browser. Use Google Chrome.");
@@ -192,13 +217,17 @@
             recognition = new Recognition();
             recognition.continuous = true;
             recognition.interimResults = false;
+            recognition.maxAlternatives = 3;
             recognition.lang = "en-US";
 
             recognition.onresult = (event) => {
                 for (let i = event.resultIndex; i < event.results.length; i += 1) {
-                    if (event.results[i].isFinal) {
-                        handleTranscript(event.results[i][0].transcript);
-                    }
+                    if (!event.results[i].isFinal) continue;
+                    const alternatives = Array.from(event.results[i]);
+                    const best = alternatives.find(item =>
+                        /\bhey[\s,.-]*jarvis\b/i.test(item.transcript || "")
+                    ) || alternatives[0];
+                    if (best) queueTranscript(best.transcript);
                 }
             };
 
