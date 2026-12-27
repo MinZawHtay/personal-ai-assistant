@@ -33,6 +33,7 @@ document.addEventListener("DOMContentLoaded", () => {
     setupMarkdown();
     setupTelegramInbox();
     setupLinkedInInbox();
+    setupBatteryMonitor();
 });
 
 // ==========================================
