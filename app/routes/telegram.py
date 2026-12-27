@@ -1,4 +1,4 @@
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, jsonify, request
 
 telegram_bp = Blueprint("telegram", __name__)
 telegram_service = None
@@ -46,7 +46,7 @@ def analyze_telegram_message():
         "Reply briefly in the owner's language. Identify the sender context, "
         "summarize what they want, and suggest one natural reply. Do not send it.\n\n"
         f"Sender: {sender}\nMessage: {text}\n\n"
-        "Format exactly as: Summary: ...\\nSuggested reply: ..."
+        "Format exactly as: Summary: ...\nSuggested reply: ..."
     )
     result = conversation_service.assistant.chat([
         {"role": "user", "content": prompt}
