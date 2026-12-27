@@ -8,5 +8,6 @@ def create_client():
     return Groq(
         api_key=Config.GROQ_API_KEY,
         timeout=60.0,
-        max_retries=2
+        # Do not automatically repeat 429 requests; surface quota/reset details instead.
+        max_retries=0
     )
