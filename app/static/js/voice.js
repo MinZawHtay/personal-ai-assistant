@@ -204,7 +204,7 @@
             const combined = transcriptBuffer;
             transcriptBuffer = "";
             if (combined) handleTranscript(combined);
-        }, 1200);
+        }, 450);
     }
 
     function enableWakeWord() {
