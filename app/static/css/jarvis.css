@@ -129,3 +129,59 @@ html, body, *, *::before, *::after {
 /* Transparent Arc Reactor layer centred independently of the suit. */
 #jarvis-reactor-center{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(170px,19vw,250px);height:clamp(170px,19vw,250px);pointer-events:none;filter:drop-shadow(0 0 24px #20dfff88)}
 @media(max-width:760px){#jarvis-reactor-center{top:43%;width:clamp(150px,35vw,210px);height:clamp(150px,35vw,210px)}}
+
+
+/* Telegram inbox cards */
+.telegram-message .message-content {
+    border: 1px solid rgba(66, 211, 255, 0.28);
+    background: rgba(5, 25, 38, 0.82);
+}
+.telegram-message-heading {
+    display: block;
+    color: #62dfff;
+    font: 600 0.76rem "Orbitron", sans-serif;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.8rem;
+}
+.telegram-original-message {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 0.75rem;
+    border-left: 2px solid rgba(98, 223, 255, 0.55);
+    background: rgba(0, 0, 0, 0.18);
+}
+.telegram-analysis {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.telegram-reply-label {
+    display: block;
+    color: #8ccbdc;
+    font-size: 0.75rem;
+    margin: 0.9rem 0 0.35rem;
+}
+.telegram-reply-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 4rem;
+    resize: vertical;
+    color: inherit;
+    background: rgba(0, 0, 0, 0.24);
+    border: 1px solid rgba(98, 223, 255, 0.28);
+    border-radius: 8px;
+    padding: 0.7rem;
+    font: inherit;
+}
+.telegram-send-reply {
+    margin-top: 0.65rem;
+    border: 1px solid rgba(98, 223, 255, 0.5);
+    border-radius: 7px;
+    padding: 0.55rem 0.9rem;
+    color: #b7f2ff;
+    background: rgba(14, 99, 125, 0.25);
+    cursor: pointer;
+}
+.telegram-send-reply:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
