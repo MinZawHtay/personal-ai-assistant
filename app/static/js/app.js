@@ -176,25 +176,81 @@ async function executeSystemPower(action) {
     return data;
 }
 
-function parsePlannerTime(text) {
-    const match = String(text).match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
-    if (!match) return null;
-    let hour = Number(match[1]);
-    const minute = Number(match[2] || 0);
+function parsePlannerDateTime(text) {
+    const source = String(text || "").trim();
+    const timeMatch = source.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+    if (!timeMatch) return null;
+
+    let hour = Number(timeMatch[1]);
+    const minute = Number(timeMatch[2] || 0);
     if (hour < 1 || hour > 12 || minute > 59) return null;
-    const meridiem = match[3].toLowerCase();
-    hour = (hour % 12) + (meridiem === "pm" ? 12 : 0);
-    const due = new Date();
-    due.setHours(hour, minute, 0, 0);
-    if (due <= new Date()) due.setDate(due.getDate() + 1);
+    hour = (hour % 12) + (timeMatch[3].toLowerCase() === "pm" ? 12 : 0);
+
+    const now = new Date();
+    let year = now.getFullYear();
+    let month = now.getMonth();
+    let day = now.getDate();
+    let dateSpecified = false;
+    let dateMatch = null;
+
+    if (/\btomorrow\b/i.test(source)) {
+        const target = new Date(year, month, day + 1);
+        year = target.getFullYear(); month = target.getMonth(); day = target.getDate();
+        dateSpecified = true;
+    } else if (/\btoday\b/i.test(source)) {
+        dateSpecified = true;
+    } else if ((dateMatch = source.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/))) {
+        year = Number(dateMatch[1]); month = Number(dateMatch[2]) - 1; day = Number(dateMatch[3]);
+        dateSpecified = true;
+    } else if ((dateMatch = source.match(/\b(\d{1,2})[\/-](\d{1,2})[\/-](20\d{2})\b/))) {
+        day = Number(dateMatch[1]); month = Number(dateMatch[2]) - 1; year = Number(dateMatch[3]);
+        dateSpecified = true;
+    } else {
+        const months = {
+            jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2,
+            apr: 3, april: 3, may: 4, jun: 5, june: 5, jul: 6, july: 6,
+            aug: 7, august: 7, sep: 8, sept: 8, september: 8,
+            oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11
+        };
+        if ((dateMatch = source.match(/\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\s+(\d{1,2})(?:,?\s+(20\d{2}))?\b/i))) {
+            month = months[dateMatch[1].toLowerCase()];
+            day = Number(dateMatch[2]);
+            year = dateMatch[3] ? Number(dateMatch[3]) : year;
+            dateSpecified = true;
+        } else if ((dateMatch = source.match(/\b(\d{1,2})\s+(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)(?:\s+(20\d{2}))?\b/i))) {
+            day = Number(dateMatch[1]);
+            month = months[dateMatch[2].toLowerCase()];
+            year = dateMatch[3] ? Number(dateMatch[3]) : year;
+            dateSpecified = true;
+        }
+    }
+
+    const due = new Date(year, month, day, hour, minute, 0, 0);
+    if (due.getFullYear() !== year || due.getMonth() !== month || due.getDate() !== day) return null;
+    if (!dateSpecified && due <= now) due.setDate(due.getDate() + 1);
+    if (due <= now) return null;
     return due.toISOString();
+}
+
+function cleanPlannerReminderTitle(text) {
+    return String(text || "")
+        .replace(/\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/ig, "")
+        .replace(/\btomorrow\b|\btoday\b/ig, "")
+        .replace(/\b20\d{2}-\d{1,2}-\d{1,2}\b/g, "")
+        .replace(/\b\d{1,2}[\/-]\d{1,2}[\/-]20\d{2}\b/g, "")
+        .replace(/\b(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\s+\d{1,2}(?:,?\s+20\d{2})?\b/ig, "")
+        .replace(/\b\d{1,2}\s+(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)(?:\s+20\d{2})?\b/ig, "")
+        .replace(/\s+\bat\b\s*$/i, "")
+        .replace(/\s+/g, " ")
+        .replace(/^[\s,.-]+|[\s,.-]+$/g, "")
+        .trim();
 }
 
 async function handlePlannerCommand(message) {
     const text = String(message || "").trim();
     const taskMatch = text.match(/^add (?:a )?task(?:\s*:\s*|\s+)(.+)$/i);
     const alarmMatch = text.match(/^(?:set (?:(?:a|an) )?(daily )?alarm for|wake me up at)\s+(.+)$/i);
-    const reminderMatch = text.match(/^remind me to (.+?)\s+at\s+(.+)$/i);
+    const reminderMatch = text.match(/^remind me to (.+)$/i);
     let payload = null;
     let confirmation = "";
 
@@ -202,7 +258,7 @@ async function handlePlannerCommand(message) {
         payload = { kind: "task", title: taskMatch[1].trim(), priority: "normal" };
         confirmation = "Task added to your day, sir.";
     } else if (alarmMatch) {
-        const dueAt = parsePlannerTime(alarmMatch[2]);
+        const dueAt = parsePlannerDateTime(alarmMatch[2]);
         if (!dueAt) return null;
         payload = {
             kind: "alarm",
@@ -210,17 +266,19 @@ async function handlePlannerCommand(message) {
             due_at: dueAt,
             repeat_rule: alarmMatch[1] ? "daily" : "none"
         };
-        confirmation = "Alarm set. I'll wake you up, sir.";
+        confirmation = "Alarm set for " + new Date(dueAt).toLocaleString([], { dateStyle: "full", timeStyle: "short" }) + ", sir.";
     } else if (reminderMatch) {
-        const dueAt = parsePlannerTime(reminderMatch[2]);
-        if (!dueAt) return null;
+        const details = reminderMatch[1];
+        const dueAt = parsePlannerDateTime(details);
+        const title = cleanPlannerReminderTitle(details);
+        if (!dueAt || !title) return null;
         payload = {
             kind: "reminder",
-            title: reminderMatch[1].trim(),
+            title,
             due_at: dueAt,
             repeat_rule: "none"
         };
-        confirmation = "Reminder saved, sir.";
+        confirmation = "Reminder saved for " + new Date(dueAt).toLocaleString([], { dateStyle: "full", timeStyle: "short" }) + ": " + title + ", sir.";
     } else {
         return null;
     }
