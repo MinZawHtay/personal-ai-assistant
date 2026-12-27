@@ -217,9 +217,14 @@ class GmailNotificationService:
                 walk(child)
 
         walk(payload or {})
+        html_source = "\n".join(html_parts)
+        linked_urls = re.findall(
+            r'(?is)<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>',
+            html_source,
+        )
         if plain_parts:
-            return "\n".join(plain_parts)
-        body = "\n".join(html_parts)
+            return "\n".join(plain_parts + linked_urls)
+        body = html_source
         body = re.sub(r'(?is)<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>', r' \1 ', body)
         body = re.sub(r"(?is)<(script|style).*?>.*?</\1>", " ", body)
         body = re.sub(r"(?s)<[^>]+>", " ", body)
