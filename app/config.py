@@ -18,6 +18,14 @@ class Config:
     TELEGRAM_API_ID = os.getenv("TELEGRAM_API_ID")
     TELEGRAM_API_HASH = os.getenv("TELEGRAM_API_HASH")
     TELEGRAM_PHONE = os.getenv("TELEGRAM_PHONE")
+    GOOGLE_OAUTH_CLIENT_FILE = os.getenv(
+        "GOOGLE_OAUTH_CLIENT_FILE",
+        str(BASE_DIR / "instance" / "google_oauth_client.json"),
+    )
+    GOOGLE_OAUTH_REDIRECT_URI = os.getenv(
+        "GOOGLE_OAUTH_REDIRECT_URI",
+        "http://127.0.0.1:8000/api/gmail/callback",
+    )
 
     @classmethod
     def validate(cls):
