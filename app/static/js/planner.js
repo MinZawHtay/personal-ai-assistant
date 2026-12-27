@@ -4,6 +4,7 @@
     const $ = (id) => document.getElementById(id);
     let audioContext = null;
     let ringtoneTimer = null;
+    let alarmSpeechTimer = null;
     let ringingEvent = null;
     let pollTimer = null;
 
@@ -79,22 +80,29 @@
             $("alarm-title").textContent = event.kind === "alarm" ? event.title : "Reminder: " + event.title;
             $("alarm-subtitle").textContent = event.kind === "alarm" ? "WAKE UP, SIR" : "YOUR REMINDER IS DUE";
         }
-        if (event.kind === "alarm" && typeof window.jarvisSpeak === "function") {
-            window.jarvisSpeak("Wake up, Sir! It's time to " + event.title + ".");
-        } else if (typeof window.jarvisSpeak === "function") {
-            window.jarvisSpeak("Sir, this is your reminder: " + event.title + ".");
-        }
         if (event.kind === "alarm") {
+            const announcement = "Wake up, Sir! It's time to wake up. Your alarm is ringing. Please get up now, Sir.";
+            const speakAlarm = () => {
+                const state = typeof window.jarvisVoiceState === "function" ? window.jarvisVoiceState() : {};
+                if (!state.isSpeaking && typeof window.jarvisSpeakAlarm === "function") window.jarvisSpeakAlarm(announcement);
+                else if (!state.isSpeaking && typeof window.jarvisSpeak === "function") window.jarvisSpeak(announcement);
+            };
+            speakAlarm();
+            alarmSpeechTimer = window.setInterval(speakAlarm, 15000);
             ringtonePulse();
             ringtoneTimer = window.setInterval(ringtonePulse, 1100);
         } else {
+            if (typeof window.jarvisSpeak === "function") window.jarvisSpeak("Sir, this is your reminder: " + event.title + ".");
+
             toast("Reminder: " + event.title);
         }
     }
 
     function stopRingtone(closeOverlay = true) {
         if (ringtoneTimer) window.clearInterval(ringtoneTimer);
+        if (alarmSpeechTimer) window.clearInterval(alarmSpeechTimer);
         ringtoneTimer = null;
+        alarmSpeechTimer = null;
         if (closeOverlay && $("alarm-overlay")) $("alarm-overlay").hidden = true;
         ringingEvent = null;
     }
@@ -215,6 +223,7 @@
         });
         window.addEventListener("jarvis-stop-alarm", () => {
             stopRingtone();
+            if (typeof window.jarvisStopSpeaking === "function") window.jarvisStopSpeaking();
             if (typeof window.speechSynthesis !== "undefined") window.speechSynthesis.cancel();
         });
         window.addEventListener("jarvis-snooze-alarm", () => snoozeAlarm().catch((e) => toast(e.message)));
