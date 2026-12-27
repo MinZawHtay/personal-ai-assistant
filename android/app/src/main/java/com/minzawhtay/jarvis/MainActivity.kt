@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -266,6 +267,47 @@ private fun JarvisScreen(
     var conversationId by remember { mutableStateOf<String?>(null) }
     val lines = remember { mutableStateListOf<ChatLine>() }
     val scope = rememberCoroutineScope()
+    var pendingPowerAction by remember { mutableStateOf<String?>(null) }
+
+    fun sendMessage(text: String) {
+        val outgoing = text.trim()
+        if (outgoing.isBlank() || busy) return
+        message = ""
+        lines.add(ChatLine(outgoing, true))
+        busy = true
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    JarvisApi.chat(backendUrl, mobileToken, outgoing, conversationId)
+                }
+                conversationId = result.conversationId
+                lines.add(ChatLine(result.response, false))
+                onSpeak(result.response)
+            } catch (error: Exception) {
+                lines.add(ChatLine("Connection error: ${error.message ?: "Please check your backend settings."}", false))
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun runControl(action: String, confirm: Boolean = false) {
+        if (busy || backendUrl.isBlank() || mobileToken.isBlank()) return
+        busy = true
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    JarvisApi.control(backendUrl, mobileToken, action, confirm)
+                }
+                lines.add(ChatLine("SYSTEM: $result", false))
+                onSpeak(result)
+            } catch (error: Exception) {
+                lines.add(ChatLine("Control error: ${error.message ?: "Unable to control laptop."}", false))
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     fun verifyConnection() {
         scope.launch {
@@ -397,6 +439,36 @@ private fun JarvisScreen(
                     Text("HOW MAY I ASSIST YOU, SIR?", color = Color(0xFF9DB7C8), fontSize = 9.sp, letterSpacing = 1.8.sp)
                 }
 
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .background(Color(0xFF0C1B2A), RoundedCornerShape(14.dp))
+                        .border(1.dp, Color(0xFF1D3B50), RoundedCornerShape(14.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text("LAPTOP CONTROL", color = ReactorCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("Wi-Fi ON" to "wifi_on", "Wi-Fi OFF" to "wifi_off", "BT ON" to "bluetooth_on", "BT OFF" to "bluetooth_off").forEach { (label, action) ->
+                            TextButton(onClick = { runControl(action) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(label, color = ReactorCyan, fontSize = 9.sp) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("VOL +" to "volume_up", "VOL −" to "volume_down", "MUTE" to "volume_mute", "UNMUTE" to "volume_unmute").forEach { (label, action) ->
+                            TextButton(onClick = { runControl(action) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(label, color = ReactorCyan, fontSize = 9.sp) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("PLAY" to "media_play", "PAUSE" to "media_pause", "NEXT" to "media_next", "PREV" to "media_previous").forEach { (label, action) ->
+                            TextButton(onClick = { runControl(action) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(label, color = ReactorCyan, fontSize = 9.sp) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = { runControl("lock") }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("LOCK", color = ReactorCyan, fontSize = 9.sp) }
+                        TextButton(onClick = { pendingPowerAction = "shutdown" }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("SHUTDOWN", color = Color(0xFFFFB45E), fontSize = 9.sp) }
+                        TextButton(onClick = { pendingPowerAction = "restart" }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("RESTART", color = Color(0xFFFFB45E), fontSize = 9.sp) }
+                    }
+                }
+
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = onSetAlarm,
@@ -405,7 +477,7 @@ private fun JarvisScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF142B3D))
                     ) { Text("◷  ALARM", color = ReactorCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                     Button(
-                        onClick = { onListen { spoken -> message = spoken } },
+                        onClick = { onListen { spoken -> message = spoken; sendMessage(spoken) } },
                         modifier = Modifier.weight(1f).height(46.dp),
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ReactorCyan)
@@ -465,32 +537,29 @@ private fun JarvisScreen(
                     )
                     Button(
                         enabled = !busy && message.isNotBlank() && backendUrl.isNotBlank() && mobileToken.isNotBlank(),
-                        onClick = {
-                            val outgoing = message.trim()
-                            message = ""
-                            lines.add(ChatLine(outgoing, true))
-                            busy = true
-                            scope.launch {
-                                try {
-                                    val result = withContext(Dispatchers.IO) {
-                                        JarvisApi.chat(backendUrl, mobileToken, outgoing, conversationId)
-                                    }
-                                    conversationId = result.conversationId
-                                    lines.add(ChatLine(result.response, false))
-                                    onSpeak(result.response)
-                                } catch (error: Exception) {
-                                    lines.add(ChatLine("Connection error: ${error.message ?: "Please check your backend settings."}", false))
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        },
+                        onClick = { sendMessage(message) },
                         modifier = Modifier.height(54.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ReactorCyan, disabledContainerColor = Color(0xFF29404F))
                     ) { Text(if (busy) "…" else "SEND", color = DeepNavy, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                 }
             }
+        }
+        pendingPowerAction?.let { action ->
+            AlertDialog(
+                onDismissRequest = { pendingPowerAction = null },
+                title = { Text(if (action == "shutdown") "Shut down laptop?" else "Restart laptop?") },
+                text = { Text("This will immediately ${action} the connected Ubuntu laptop. Make sure your work is saved.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingPowerAction = null
+                        runControl(action, confirm = true)
+                    }) { Text(if (action == "shutdown") "SHUT DOWN" else "RESTART", color = Color(0xFFFFB45E)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingPowerAction = null }) { Text("CANCEL", color = ReactorCyan) }
+                }
+            )
         }
     }
 }
