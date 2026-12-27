@@ -100,15 +100,22 @@ class GmailNotificationService:
             include_granted_scopes="true",
             prompt="consent",
         )
-        return authorization_url, returned_state
+        return authorization_url, returned_state, flow.code_verifier
 
-    def complete_authorization(self, redirect_uri, state, authorization_response):
+    def complete_authorization(
+        self, redirect_uri, state, authorization_response, code_verifier
+    ):
         flow = Flow.from_client_secrets_file(
             str(self.client_file),
             scopes=GMAIL_SCOPES,
             state=state,
         )
         flow.redirect_uri = redirect_uri
+        if not code_verifier:
+            raise RuntimeError(
+                "Google OAuth code verifier is missing. Please restart Gmail connection."
+            )
+        flow.code_verifier = code_verifier
         flow.fetch_token(authorization_response=authorization_response)
         credentials = flow.credentials
         if not credentials.has_scopes(GMAIL_SCOPES):
