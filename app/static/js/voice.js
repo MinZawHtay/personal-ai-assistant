@@ -175,7 +175,7 @@
     // Use interim speech results to react before Chrome finalizes recognition.
     // Debounce command submission briefly so pauses between words are not mistaken for the end.
     function queueInterimCommand(command) {
-        const value = String(command || "").trim().replace(/^[,.:;\\s]+/, "");
+        const value = String(command || "").trim().replace(/^[,.:;\s]+/, "");
         if (!value) return;
 
         pendingInterimCommand = value;
@@ -194,7 +194,7 @@
         const phrase = String(transcript || "").trim();
         if (!phrase) return;
 
-        const wakeMatch = phrase.match(/\\bhey[\\s,.-]*jarvis\\b/i);
+        const wakeMatch = phrase.match(/\bhey[\s,.-]*jarvis\b/i);
         if (wakeMatch) {
             const command = phrase.slice(wakeMatch.index + wakeMatch[0].length).trim()
                 .replace(/^[,.:;\\s]+/, "");
