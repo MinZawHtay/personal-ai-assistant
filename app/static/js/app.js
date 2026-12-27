@@ -31,6 +31,7 @@ let isSending = false;
 document.addEventListener("DOMContentLoaded", () => {
     setupEventListeners();
     setupMarkdown();
+    setupTelegramInbox();
 });
 
 // ==========================================
@@ -262,6 +263,142 @@ function appendMessage(role, content) {
     scrollToBottom();
 
     return messageElement;
+}
+
+
+// ==========================================
+// TELEGRAM INBOX
+// ==========================================
+
+const telegramSeen = new Set();
+let telegramPolling = false;
+
+function setupTelegramInbox() {
+    pollTelegramInbox();
+    window.setInterval(pollTelegramInbox, 12000);
+}
+
+async function pollTelegramInbox() {
+    if (telegramPolling) return;
+    telegramPolling = true;
+    try {
+        const response = await fetch("/api/telegram/inbox", {
+            credentials: "same-origin"
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        for (const item of (data.messages || [])) {
+            const key = String(item.chat_id) + ":" + String(item.message_id);
+            if (telegramSeen.has(key)) continue;
+            telegramSeen.add(key);
+            renderTelegramNotification(item);
+        }
+    } catch (error) {
+        console.warn("Telegram inbox check failed:", error);
+    } finally {
+        telegramPolling = false;
+    }
+}
+
+function renderTelegramNotification(item) {
+    if (!messages) return;
+    const card = document.createElement("article");
+    card.className = "message assistant telegram-message";
+
+    const content = document.createElement("div");
+    content.className = "message-content";
+
+    const heading = document.createElement("strong");
+    heading.className = "telegram-message-heading";
+    heading.textContent = "TELEGRAM · " + (item.sender_name || "Unknown sender");
+
+    const body = document.createElement("p");
+    body.className = "telegram-original-message";
+    body.textContent = item.text || "[Media message]";
+
+    const analysis = document.createElement("p");
+    analysis.className = "telegram-analysis";
+    analysis.textContent = "JARVIS is reviewing the message…";
+
+    const replyLabel = document.createElement("label");
+    replyLabel.className = "telegram-reply-label";
+    replyLabel.textContent = "Suggested reply · edit before sending";
+
+    const replyInput = document.createElement("textarea");
+    replyInput.className = "telegram-reply-input";
+    replyInput.rows = 2;
+    replyInput.placeholder = "JARVIS will suggest a reply…";
+    replyInput.disabled = true;
+
+    const send = document.createElement("button");
+    send.type = "button";
+    send.className = "telegram-send-reply";
+    send.textContent = "Approve & send reply";
+    send.disabled = true;
+
+    content.append(heading, body, analysis, replyLabel, replyInput, send);
+    card.appendChild(content);
+    messages.appendChild(card);
+    scrollToBottom();
+
+    fetch("/api/telegram/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+            sender_name: item.sender_name,
+            text: item.text
+        })
+    })
+    .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Analysis failed.");
+        const result = data.analysis || "No suggestion was generated.";
+        analysis.textContent = result;
+        const match = result.match(/Suggested reply\s*:\s*([\s\S]*)/i);
+        replyInput.value = match ? match[1].trim() : "";
+        replyInput.disabled = false;
+        send.disabled = !replyInput.value;
+        replyInput.addEventListener("input", () => {
+            send.disabled = !replyInput.value.trim();
+        });
+        if (typeof window.jarvisSpeak === "function") {
+            window.jarvisSpeak(
+                "Sir, a Telegram message has arrived from " +
+                (item.sender_name || "a contact") + ". " + result
+            );
+        }
+    })
+    .catch((error) => {
+        analysis.textContent = error.message || "Unable to analyze this message.";
+    });
+
+    send.addEventListener("click", async () => {
+        const reply = replyInput.value.trim();
+        if (!reply || send.disabled) return;
+        send.disabled = true;
+        send.textContent = "Sending…";
+        try {
+            const response = await fetch("/api/telegram/reply", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "same-origin",
+                body: JSON.stringify({
+                    chat_id: item.chat_id,
+                    reply_to: item.message_id,
+                    text: reply
+                })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "Telegram send failed.");
+            send.textContent = "Reply sent";
+            replyInput.disabled = true;
+        } catch (error) {
+            send.disabled = false;
+            send.textContent = "Retry sending";
+            showToast(error.message || "Unable to send Telegram reply.");
+        }
+    });
 }
 
 // ==========================================
