@@ -1,4 +1,4 @@
-from flask import Flask
+from flask import Flask, abort, request
 
 from app.config import Config
 from app.routes.chat import chat_bp, init_chat
@@ -40,6 +40,14 @@ def create_app():
     app.register_blueprint(telegram_bp)
     app.register_blueprint(linkedin_bp)
     app.register_blueprint(planner_bp)
+
+    @app.before_request
+    def restrict_lan_access():
+        # When Flask is bound to the LAN for the Android client, keep every
+        # existing desktop/integration endpoint loopback-only.
+        remote = request.remote_addr or ""
+        if remote not in {"127.0.0.1", "::1"} and not request.path.startswith("/api/mobile/"):
+            abort(403)
 
     @app.route("/")
     def index():
