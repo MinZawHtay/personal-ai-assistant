@@ -193,7 +193,7 @@ function parsePlannerTime(text) {
 async function handlePlannerCommand(message) {
     const text = String(message || "").trim();
     const taskMatch = text.match(/^add (?:a )?task(?:\s*:\s*|\s+)(.+)$/i);
-    const alarmMatch = text.match(/^(?:set (?:a )?(daily )?alarm for|wake me up at)\\s+(.+)$/i);
+    const alarmMatch = text.match(/^(?:set (?:(?:a|an) )?(daily )?alarm for|wake me up at)\\s+(.+)$/i);
     const reminderMatch = text.match(/^remind me to (.+?)\\s+at\\s+(.+)$/i);
     let payload = null;
     let confirmation = "";
