@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -11,6 +12,7 @@ TZ = ZoneInfo("Asia/Yangon")
 
 class PlannerService:
     @staticmethod
+    @contextmanager
     def _db():
         path = Path(current_app.root_path).parent / "instance" / "jarvis_planner.sqlite3"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -29,7 +31,10 @@ class PlannerService:
             )
         """)
         conn.commit()
-        return conn
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     @classmethod
     def list_items(cls):
