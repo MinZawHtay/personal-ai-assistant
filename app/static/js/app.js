@@ -333,6 +333,70 @@ async function handlePlannerCommand(message) {
     return { type: "chat", response: confirmation };
 }
 
+function isDailyBriefingRequest(message) {
+    return /^(?:hey jarvis[, ]*)?(?:good morning|daily briefing|morning briefing|brief me|give me (?:my )?(?:daily )?briefing|what(?:'s| is) my day|my day briefing)$/i.test(String(message || "").trim());
+}
+
+async function buildDailyBriefing() {
+    const requests = await Promise.allSettled([
+        fetch("/api/planner/items", { credentials: "same-origin", cache: "no-store" }).then(async (r) => {
+            const data = await r.json();
+            if (!r.ok) throw new Error(data.error || "Planner unavailable");
+            return data.items || [];
+        }),
+        fetch("/api/weather", { credentials: "same-origin", cache: "no-store" }).then(async (r) => {
+            const data = await r.json();
+            if (!r.ok) throw new Error(data.error || "Weather unavailable");
+            return data;
+        }),
+        fetch("/api/gmail/status", { credentials: "same-origin", cache: "no-store" }).then((r) => r.ok ? r.json() : null),
+        fetch("/api/telegram/status", { credentials: "same-origin", cache: "no-store" }).then((r) => r.ok ? r.json() : null)
+    ]);
+
+    const items = requests[0].status === "fulfilled" ? requests[0].value : [];
+    const weather = requests[1].status === "fulfilled" ? requests[1].value : null;
+    const gmail = requests[2].status === "fulfilled" ? requests[2].value : null;
+    const telegram = requests[3].status === "fulfilled" ? requests[3].value : null;
+    const active = items.filter((item) => item.status === "active");
+    const tasks = active.filter((item) => item.kind === "task");
+    const todayKey = new Date().toLocaleDateString("en-CA");
+    const todayItems = active.filter((item) => item.due_at && new Date(item.due_at).toLocaleDateString("en-CA") === todayKey);
+    const reminders = todayItems.filter((item) => item.kind === "reminder");
+    const alarms = active.filter((item) => item.kind === "alarm");
+    const schedule = todayItems.sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
+    const lines = [
+        "## Good morning, Sir!",
+        "",
+        "**Your MARK 85 daily briefing**",
+        "",
+        "**Today's priorities**",
+        tasks.length ? tasks.slice(0, 6).map((item) => "- " + item.title + (item.priority === "high" ? " · HIGH PRIORITY" : "")).join("\n") : "- No active tasks in your planner.",
+        "",
+        "**Today's schedule**",
+        ...(schedule.length ? schedule.map((item) => "- " + new Date(item.due_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + " · " + item.kind.toUpperCase() + " · " + item.title) : ["- No reminders or scheduled events due today."]),
+        "",
+        "**Alarms**",
+        alarms.length ? alarms.slice(0, 4).map((item) => "- " + item.title + " · " + (item.repeat_rule === "daily" ? "Daily" : new Date(item.due_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))).join("\n") : "- No active alarms.",
+        "",
+        "**Weather**",
+        weather ? "- " + weather.condition + ", " + Math.round(weather.temperature_c) + "°C (feels like " + Math.round(weather.feels_like_c ?? weather.temperature_c) + "°C); rain chance " + (weather.rain_probability_percent == null ? "unavailable" : weather.rain_probability_percent + "%") + "." : "- Live weather is currently unavailable.",
+        "",
+        "**Connected services**",
+        "- Gmail: " + (gmail?.connected ? "Connected · read-only" : "Not connected"),
+        "- Telegram: " + (telegram?.status === "connected" ? "Connected" : "Not connected"),
+        "- LinkedIn alerts are monitored through Gmail when Gmail is connected."
+    ];
+    const speechParts = [
+        "Good morning, Sir. Here is your daily briefing.",
+        tasks.length + " active tasks.",
+        reminders.length ? reminders.length + " reminders scheduled for today." : "No reminders scheduled for today.",
+        alarms.length ? alarms.length + " active alarms." : "No active alarms.",
+        weather ? "Weather in " + weather.location + " is " + weather.condition + ", " + Math.round(weather.temperature_c) + " degrees Celsius. Rain chance " + (weather.rain_probability_percent == null ? "unavailable" : weather.rain_probability_percent + " percent") + "." : "Live weather is unavailable.",
+        "Gmail " + (gmail?.connected ? "connected" : "not connected") + ". Telegram " + (telegram?.status === "connected" ? "connected" : "not connected") + "."
+    ];
+    return { type: "chat", response: lines.join("\n"), speech: speechParts.join(" ") };
+}
+
 async function handleSubmit(event) {
     event.preventDefault();
 
@@ -356,6 +420,11 @@ async function handleSubmit(event) {
     setLoading(true);
 
     try {
+        if (isDailyBriefingRequest(message)) {
+            handleResponse(await buildDailyBriefing());
+            return;
+        }
+
         const systemControl = getSystemControlRequest(message);
         if (systemControl) {
             const result = await executeSystemControl(systemControl);
