@@ -157,6 +157,11 @@ function getSystemPowerAction(message) {
     return null;
 }
 
+function isWeatherRequest(message) {
+    const text = String(message || "").toLowerCase().trim();
+    return /\b(weather|forecast|temperature|rain forecast|will it rain|is it raining)\b/.test(text);
+}
+
 async function executeSystemPower(action) {
     const response = await fetch("/api/system/power", {
         method: "POST",
@@ -210,6 +215,23 @@ async function handleSubmit(event) {
             if (powerAction === "shutdown" && typeof window.jarvisSpeak === "function") {
                 window.jarvisSpeak("Shutting down now, sir.");
             }
+            return;
+        }
+
+        if (isWeatherRequest(message)) {
+            const weatherResponse = await fetch("/api/weather", {
+                credentials: "same-origin",
+                cache: "no-store"
+            });
+            const weatherData = await weatherResponse.json().catch(() => ({}));
+            if (!weatherResponse.ok) {
+                throw new Error(weatherData.error || "Unable to retrieve current weather.");
+            }
+            handleResponse({
+                type: "chat",
+                response: weatherData.response,
+                speech: weatherData.speech
+            });
             return;
         }
 
@@ -268,7 +290,7 @@ function handleResponse(data) {
         appendMessage("assistant", responseText);
 
         if (typeof window.jarvisSpeak === "function") {
-            window.jarvisSpeak(responseText);
+            window.jarvisSpeak(data.speech || responseText);
         }
         return;
     }
