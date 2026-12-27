@@ -12,6 +12,10 @@
     let restartTimer = null;
     let transcriptBuffer = "";
     let transcriptFlushTimer = null;
+    let interimCommandTimer = null;
+    let pendingInterimCommand = "";
+    let lastSubmittedCommand = "";
+    let lastSubmittedAt = 0;
 
     const wakeButton = document.getElementById("jarvis-wake-toggle");
     const voiceButton = document.getElementById("jarvis-voice-toggle");
@@ -154,8 +158,57 @@
     function submitSpokenCommand(text) {
         const command = text.trim();
         if (!command || !messageInput || !chatForm) return;
+
+        const normalized = command.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        const now = Date.now();
+        if (normalized === lastSubmittedCommand && now - lastSubmittedAt < 3000) return;
+        lastSubmittedCommand = normalized;
+        lastSubmittedAt = now;
+
+        clearTimeout(interimCommandTimer);
+        pendingInterimCommand = "";
+        wakeArmed = false;
         messageInput.value = command;
         chatForm.requestSubmit();
+    }
+
+    // Use interim speech results to react before Chrome finalizes recognition.
+    // Debounce command submission briefly so pauses between words are not mistaken for the end.
+    function queueInterimCommand(command) {
+        const value = String(command || "").trim().replace(/^[,.:;\\s]+/, "");
+        if (!value) return;
+
+        pendingInterimCommand = value;
+        clearTimeout(interimCommandTimer);
+        interimCommandTimer = setTimeout(() => {
+            const ready = pendingInterimCommand;
+            pendingInterimCommand = "";
+            if (ready && wakeEnabled && !isSpeaking) {
+                setStatus("Processing your command");
+                submitSpokenCommand(ready);
+            }
+        }, 850);
+    }
+
+    function handleInterimTranscript(transcript) {
+        const phrase = String(transcript || "").trim();
+        if (!phrase) return;
+
+        const wakeMatch = phrase.match(/\\bhey[\\s,.-]*jarvis\\b/i);
+        if (wakeMatch) {
+            const command = phrase.slice(wakeMatch.index + wakeMatch[0].length).trim()
+                .replace(/^[,.:;\\s]+/, "");
+            if (command) {
+                queueInterimCommand(command);
+            } else if (!wakeArmed) {
+                wakeArmed = true;
+                setStatus("Yes? Speak your command");
+                speakText("Yes?", true);
+            }
+            return;
+        }
+
+        if (wakeArmed) queueInterimCommand(phrase);
     }
 
     function handleTranscript(transcript) {
@@ -216,18 +269,35 @@
         if (!recognition) {
             recognition = new Recognition();
             recognition.continuous = true;
-            recognition.interimResults = false;
+            recognition.interimResults = true;
             recognition.maxAlternatives = 3;
             recognition.lang = "en-US";
 
             recognition.onresult = (event) => {
                 for (let i = event.resultIndex; i < event.results.length; i += 1) {
-                    if (!event.results[i].isFinal) continue;
                     const alternatives = Array.from(event.results[i]);
                     const best = alternatives.find(item =>
                         /\bhey[\s,.-]*jarvis\b/i.test(item.transcript || "")
                     ) || alternatives[0];
-                    if (best) queueTranscript(best.transcript);
+                    if (!best) continue;
+
+                    if (event.results[i].isFinal) {
+                        const finalText = best.transcript.trim();
+                        const finalWakeMatch = finalText.match(/\bhey[\s,.-]*jarvis\b/i);
+                        if (finalWakeMatch) {
+                            const finalCommand = finalText.slice(finalWakeMatch.index + finalWakeMatch[0].length).trim();
+                            if (finalCommand) {
+                                clearTimeout(interimCommandTimer);
+                                pendingInterimCommand = "";
+                            }
+                        } else if (wakeArmed) {
+                            clearTimeout(interimCommandTimer);
+                            pendingInterimCommand = "";
+                        }
+                        queueTranscript(finalText);
+                    } else {
+                        handleInterimTranscript(best.transcript);
+                    }
                 }
             };
 
@@ -263,6 +333,10 @@
         wakeEnabled = false;
         wakeArmed = false;
         clearTimeout(restartTimer);
+        clearTimeout(interimCommandTimer);
+        pendingInterimCommand = "";
+        clearTimeout(transcriptFlushTimer);
+        transcriptBuffer = "";
         stopRecognition();
         updateButtons();
         setStatus("Wake word disabled");
