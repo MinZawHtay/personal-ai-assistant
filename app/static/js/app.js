@@ -146,25 +146,27 @@ function escapeHTML(value) {
 
 function getSystemControlRequest(message) {
     const command = String(message || "").toLowerCase()
-        .replace(/[^a-z0-9%]+/g, " ").trim();
+        .replace(/[^a-z0-9%]+/g, " ").trim()
+        .replace(/\\bwi fi\\b/g, "wifi");
 
-    const radio = command.match(/^(?:(?:turn|switch|power) (?:the )?(?:on )?(bluetooth|wi fi) (on|off)|(?:turn|switch|power) (on|off) (?:the )?(bluetooth|wi fi)|(bluetooth|wi fi) (on|off)|(?:enable|disable) (bluetooth|wi fi))$/);
-    if (radio) {
-        let device = radio[1] || radio[3] || radio[4] || radio[5];
-        let state = radio[2] || radio[2] || radio[4] || (command.startsWith("enable") ? "on" : "off");
-        if (radio[3]) state = radio[2];
-        if (radio[4]) state = radio[5];
-        if (radio[1]) state = radio[2];
-        const prefix = device === "wi fi" ? "wifi" : "bluetooth";
-        return { action: prefix + "_" + state };
-    }
+    let radio = command.match(/^(?:turn|switch|power) (?:the )?(bluetooth|wifi) (on|off)$/);
+    if (radio) return { action: radio[1] + "_" + radio[2] };
+
+    radio = command.match(/^(?:turn|switch|power) (on|off) (?:the )?(bluetooth|wifi)$/);
+    if (radio) return { action: radio[2] + "_" + radio[1] };
+
+    radio = command.match(/^(bluetooth|wifi) (on|off)$/);
+    if (radio) return { action: radio[1] + "_" + radio[2] };
+
+    radio = command.match(/^(enable|disable) (bluetooth|wifi)$/);
+    if (radio) return { action: radio[2] + "_" + (radio[1] === "enable" ? "on" : "off") };
 
     if (/^(?:volume up|turn volume up|increase volume|louder)$/.test(command)) return { action: "volume_up" };
     if (/^(?:volume down|turn volume down|decrease volume|quieter|lower volume)$/.test(command)) return { action: "volume_down" };
     if (/^(?:mute|mute volume|mute audio)$/.test(command)) return { action: "volume_mute" };
     if (/^(?:unmute|unmute volume|unmute audio)$/.test(command)) return { action: "volume_unmute" };
 
-    const volumeMatch = command.match(/^(?:set )?volume(?: to)? (100|[1-9]?\\d) ?(?:%|percent)?$/);
+    const volumeMatch = command.match(/^(?:set )?volume(?: to)? (100|[1-9]?\d)(?: ?%| percent)?$/);
     if (volumeMatch) return { action: "volume_set", percent: Number(volumeMatch[1]) };
     return null;
 }
