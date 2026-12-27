@@ -1,9 +1,10 @@
-
 from flask import Flask
 
 from app.config import Config
 from app.routes.chat import chat_bp, init_chat
+from app.routes.telegram import telegram_bp, init_telegram
 from app.services.conversation import ConversationService
+from app.services.telegram_service import TelegramInboxService
 
 
 def create_app():
@@ -30,7 +31,12 @@ def create_app():
     service = ConversationService()
     init_chat(service)
 
+    telegram_service = TelegramInboxService()
+    init_telegram(telegram_service, service)
+    telegram_service.start()
+
     app.register_blueprint(chat_bp)
+    app.register_blueprint(telegram_bp)
 
     @app.route("/")
     def index():
