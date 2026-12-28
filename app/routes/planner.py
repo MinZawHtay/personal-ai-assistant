@@ -7,7 +7,10 @@ planner_bp = Blueprint("planner", __name__, url_prefix="/api/planner")
 
 
 def _local_only():
-    return request.remote_addr in ("127.0.0.1", "::1")
+    return (
+        request.remote_addr in ("127.0.0.1", "::1")
+        or request.environ.get("jarvis_lan_authenticated") is True
+    )
 
 
 @planner_bp.before_request
