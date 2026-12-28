@@ -20,6 +20,13 @@ chat_bp = Blueprint("chat", __name__)
 conversation_service = None
 
 
+def _local_or_authenticated():
+    return (
+        request.remote_addr in ("127.0.0.1", "::1")
+        or request.environ.get("jarvis_lan_authenticated") is True
+    )
+
+
 def init_chat(service):
     global conversation_service
     conversation_service = service
@@ -186,7 +193,7 @@ def chat():
 @chat_bp.route("/api/system/control", methods=["POST"])
 def system_control():
     """Execute only approved local Bluetooth, Wi-Fi, and audio controls."""
-    if request.remote_addr not in ("127.0.0.1", "::1"):
+    if not _local_or_authenticated():
         return jsonify({"error": "Local access only."}), 403
     if not request.is_json:
         return jsonify({"error": "JSON required."}), 400
@@ -210,7 +217,7 @@ def system_control():
 @chat_bp.route("/api/weather", methods=["GET"])
 def current_weather():
     """Return current Yangon weather and today's rain outlook."""
-    if request.remote_addr not in ("127.0.0.1", "::1"):
+    if not _local_or_authenticated():
         return jsonify({"error": "Local access only."}), 403
 
     try:
@@ -227,7 +234,7 @@ def current_weather():
 @chat_bp.route("/api/system/power", methods=["POST"])
 def system_power():
     """Run one of the explicitly allowlisted local desktop power actions."""
-    if request.remote_addr not in ("127.0.0.1", "::1"):
+    if not _local_or_authenticated():
         return jsonify({"error": "Local access only."}), 403
 
     if not request.is_json:
