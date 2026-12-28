@@ -19,6 +19,13 @@
 
     function setStatus(message) {
         if (voiceStatus) voiceStatus.textContent = message;
+        if (window.jarvisSetMode) {
+            const value = String(message).toLowerCase();
+            if (value.includes("listening")) window.jarvisSetMode("listening");
+            else if (value.includes("processing") || value.includes("command received")) window.jarvisSetMode("thinking");
+            else if (value.includes("speaking")) window.jarvisSetMode("speaking");
+            else if (value.includes("ready") || value.includes("disabled") || value.includes("unavailable")) window.jarvisSetMode("idle");
+        }
     }
 
     function notify(message) {
@@ -66,6 +73,8 @@
     async function speakText(text, force = false) {
         if (!text || (!voiceOutputEnabled && !force)) return;
         isSpeaking = true;
+        if (window.jarvisSetMode) window.jarvisSetMode("speaking");
+        setStatus("Jarvis is speaking");
         stopRecognition();
 
         try {
