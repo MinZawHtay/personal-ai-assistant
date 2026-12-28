@@ -57,8 +57,8 @@ def create_app():
             abort(403, description="LAN web access is not configured.")
 
         auth = request.authorization
-        supplied_username = auth.username if auth and auth.type.lower() == "basic" else ""
-        supplied_password = auth.password if auth and auth.type.lower() == "basic" else ""
+        supplied_username = (auth.username or "") if auth and auth.type.lower() == "basic" else ""
+        supplied_password = (auth.password or "") if auth and auth.type.lower() == "basic" else ""
         valid = (
             hmac.compare_digest(supplied_username, username)
             and hmac.compare_digest(supplied_password, password)
