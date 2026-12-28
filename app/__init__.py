@@ -1,4 +1,6 @@
-from flask import Flask, abort, request
+import hmac
+
+from flask import Flask, Response, abort, request
 
 from app.config import Config
 from app.routes.chat import chat_bp, init_chat
@@ -43,11 +45,40 @@ def create_app():
 
     @app.before_request
     def restrict_lan_access():
-        # When Flask is bound to the LAN for the Android client, keep every
-        # existing desktop/integration endpoint loopback-only.
+        # Mobile API keeps its independent Bearer-token authentication.
         remote = request.remote_addr or ""
-        if remote not in {"127.0.0.1", "::1"} and not request.path.startswith("/api/mobile/"):
-            abort(403)
+        if remote in {"127.0.0.1", "::1"} or request.path.startswith("/api/mobile/"):
+            return
+
+        # Full web UI and its APIs require HTTP Basic Auth on the trusted LAN.
+        username = Config.WEB_UI_USERNAME or ""
+        password = Config.WEB_UI_PASSWORD or ""
+        if not password:
+            abort(403, description="LAN web access is not configured.")
+
+        auth = request.authorization
+        supplied_username = auth.username if auth and auth.type.lower() == "basic" else ""
+        supplied_password = auth.password if auth and auth.type.lower() == "basic" else ""
+        valid = (
+            hmac.compare_digest(supplied_username, username)
+            and hmac.compare_digest(supplied_password, password)
+        )
+        if not valid:
+            return Response(
+                "JARVIS LAN access requires authentication.",
+                401,
+                {"WWW-Authenticate": 'Basic realm="JARVIS", charset="UTF-8"'},
+                mimetype="text/plain",
+            )
+
+        # Reject cross-origin state-changing browser requests to reduce CSRF risk.
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            origin = (request.headers.get("Origin") or "").rstrip("/")
+            expected_origin = request.host_url.rstrip("/")
+            if not origin or origin != expected_origin:
+                abort(403, description="Cross-origin requests are not allowed.")
+
+        request.environ["jarvis_lan_authenticated"] = True
 
     @app.route("/")
     def index():
